@@ -261,7 +261,7 @@ public class CarDisplayCompatScaleProviderUpdatableImpl implements
     @Nullable
     @Override
     public CompatScaleWrapper getCompatScale(@NonNull String packageName, @UserIdInt int userId) {
-        if (!Flags.displayCompatibility() || !Flags.displayCompatibilityDensity()) {
+        if (!Flags.displayCompatibility()) {
             return null;
         }
         if (mPackageManager != null
