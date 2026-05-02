@@ -16,6 +16,8 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.LaunchParamsWrapper.PHASE_DISPLAY;
+
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -331,6 +333,10 @@ public final class CarLaunchParamsModifierUpdatableImpl
         RequestWrapper request = params.getRequest();
         LaunchParamsWrapper currentParams = params.getCurrentParams();
         LaunchParamsWrapper outParams = params.getOutParams();
+        // During the display phase, subsequent calculations like bounds and windowing mode
+        // are unnecessary for display resolution and can be skipped to optimize performance.
+        final boolean isPhaseDisplay = params.getPhase() == PHASE_DISPLAY
+                && com.android.window.flags.Flags.respectDisplayPhaseInModifiers();
 
         int userId;
         if (task != null) {
@@ -453,7 +459,7 @@ public final class CarLaunchParamsModifierUpdatableImpl
         boolean displayAreaChanged = false;
         boolean preferredRootTaskApplied = false;
 
-        if (needsSafeRegionBounds(activity)) {
+        if (!isPhaseDisplay && needsSafeRegionBounds(activity)) {
             outParams.setNeedsSafeRegionBounds(true);
             needsSafeRegionApplied = true;
         }
@@ -461,13 +467,13 @@ public final class CarLaunchParamsModifierUpdatableImpl
             Slogf.i(TAG, "Changed launching display, user:%d requested display area:%s"
                     + " target display area:%s", userId, originalDisplayArea, targetDisplayArea);
             outParams.setPreferredTaskDisplayArea(targetDisplayArea);
-            if (options != null
+            if (!isPhaseDisplay && options != null
                     && options.getLaunchWindowingMode()
                     != ActivityOptionsWrapper.WINDOWING_MODE_UNDEFINED) {
                 outParams.setWindowingMode(options.getLaunchWindowingMode());
             }
             displayAreaChanged = true;
-        } else {
+        } else if (!isPhaseDisplay) {
             // Reaching here means that all the user boundary checks resulted into the launch
             // resolution on the same display. The task routing for-now only needs to work in such
             // cases.
