@@ -25,7 +25,6 @@ import java.io.File;
 
 /**
  * Interface implemented by CarServiceHelperService.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarServiceHelperInterface {

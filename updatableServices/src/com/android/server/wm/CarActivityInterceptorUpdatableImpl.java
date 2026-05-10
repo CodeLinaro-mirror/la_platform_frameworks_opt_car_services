@@ -49,8 +49,6 @@ import java.util.Set;
 
 /**
  * Implementation of {@link CarActivityInterceptorUpdatable}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CarActivityInterceptorUpdatableImpl implements CarActivityInterceptorUpdatable {

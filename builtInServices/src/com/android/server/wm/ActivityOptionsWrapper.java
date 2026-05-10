@@ -24,7 +24,6 @@ import android.window.WindowContainerToken;
 
 /**
  * Wrapper of {@link ActivityOptions}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityOptionsWrapper {

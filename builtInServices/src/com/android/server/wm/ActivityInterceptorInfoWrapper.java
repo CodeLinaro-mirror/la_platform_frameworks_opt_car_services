@@ -24,8 +24,6 @@ import android.content.pm.ActivityInfo;
 
 /**
  * A wrapper over {@link com.android.server.wm.ActivityInterceptorCallback.ActivityInterceptorInfo}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityInterceptorInfoWrapper {

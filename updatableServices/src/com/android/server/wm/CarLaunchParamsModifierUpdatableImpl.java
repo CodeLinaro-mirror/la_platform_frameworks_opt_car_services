@@ -47,8 +47,6 @@ import java.util.Map;
 
 /**
  * Implementation of {@link CarLaunchParamsModifierUpdatable}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CarLaunchParamsModifierUpdatableImpl

@@ -23,7 +23,6 @@ import android.view.Display;
 
 /**
  * Wrapper of {@link TaskDisplayArea}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class TaskDisplayAreaWrapper {

@@ -27,7 +27,6 @@ import android.annotation.UserIdInt;
  * Because {@code CarActivityInterceptorUpdatable} calls {@code CarActivityInterceptorInterface}
  * with {@code mLock} acquired, {@code CarActivityInterceptorInterface} shouldn't call
  * {@code CarActivityInterceptorUpdatable} again during its execution.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarActivityInterceptorInterface {

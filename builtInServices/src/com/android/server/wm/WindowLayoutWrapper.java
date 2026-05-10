@@ -23,7 +23,6 @@ import android.content.pm.ActivityInfo;
 
 /**
  * Wrapper of {@link android.content.pm.ActivityInfo.WindowLayout}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class WindowLayoutWrapper {

@@ -23,7 +23,6 @@ import android.hardware.display.DisplayManager;
 
 /**
  * Updatable interface of CarLaunchParamsModifier.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarLaunchParamsModifierUpdatable {

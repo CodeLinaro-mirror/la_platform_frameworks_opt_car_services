@@ -23,8 +23,6 @@ import android.content.Intent;
 
 /**
  * A wrapper over {@link com.android.server.wm.ActivityInterceptorCallback.ActivityInterceptResult}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityInterceptResultWrapper {

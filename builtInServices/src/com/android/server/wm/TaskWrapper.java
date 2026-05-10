@@ -24,7 +24,6 @@ import android.os.IBinder;
 
 /**
  * Wrapper of {@link Task}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class TaskWrapper {

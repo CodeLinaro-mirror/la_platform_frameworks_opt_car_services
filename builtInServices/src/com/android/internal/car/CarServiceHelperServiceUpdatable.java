@@ -31,8 +31,6 @@ import java.util.function.BiConsumer;
 /**
  * Contains calls from CarServiceHelperService (which is a built-in class) to
  * CarServiceHelperServiceUpdatableImpl (which is a updatable class as part of car-module).
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarServiceHelperServiceUpdatable {

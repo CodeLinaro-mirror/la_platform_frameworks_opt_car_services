@@ -23,8 +23,6 @@ import android.content.res.CompatScaleWrapper;
 
 /**
  * Updatable interface of {@link CarDisplayCompatScaleProvider}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarDisplayCompatScaleProviderUpdatable {

@@ -23,8 +23,6 @@ import android.annotation.SystemApi;
 
 /**
  * Updatable interface of CarActivityInterceptor.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarActivityInterceptorUpdatable {

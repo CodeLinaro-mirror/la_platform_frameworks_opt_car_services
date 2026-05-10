@@ -24,7 +24,6 @@ import android.graphics.Rect;
 
 /**
  * Wrapper of {@link com.android.server.wm.LaunchParamsController.LaunchParams}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class LaunchParamsWrapper {

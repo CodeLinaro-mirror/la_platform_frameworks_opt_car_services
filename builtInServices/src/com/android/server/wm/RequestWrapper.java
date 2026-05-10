@@ -24,7 +24,6 @@ import android.content.Intent;
 
 /**
  * Wrapper of {@link com.android.server.wm.ActivityStarter.Request}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class RequestWrapper {

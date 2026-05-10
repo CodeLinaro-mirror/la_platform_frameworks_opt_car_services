@@ -21,8 +21,6 @@ import java.util.Arrays;
 
 /**
  * Wrapper for {@link CompatibilityInfo.CompatScale} class.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CompatScaleWrapper {

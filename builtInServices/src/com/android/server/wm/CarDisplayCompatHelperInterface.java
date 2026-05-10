@@ -34,8 +34,6 @@ import java.util.List;
 /**
  * Interface implemented by {@link com.android.server.wm.CarDisplayCompatHelper} and
  * used by {@link CarDisplayCompatScaleProviderUpdatable}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarDisplayCompatHelperInterface {

@@ -78,8 +78,6 @@ import java.util.concurrent.locks.StampedLock;
 
 /**
  * Implementation of {@link CarDisplayCompatScaleProviderUpdatable}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public class CarDisplayCompatScaleProviderUpdatableImpl implements

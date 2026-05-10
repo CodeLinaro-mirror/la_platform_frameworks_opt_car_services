@@ -23,7 +23,6 @@ import android.content.pm.ActivityInfo;
 
 /**
  * Wrapper of the parameters of {@code LaunchParamsController.LaunchParamsModifier.onCalculate()}
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CalculateParams {

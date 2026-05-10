@@ -36,8 +36,6 @@ import java.util.regex.Pattern;
 
 /**
  * This class handles interception of suspended templated media apps.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class MediaTemplateActivityInterceptorForSuspension

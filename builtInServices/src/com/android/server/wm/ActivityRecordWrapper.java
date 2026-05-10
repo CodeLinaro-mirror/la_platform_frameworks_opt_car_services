@@ -24,7 +24,6 @@ import android.content.pm.ActivityInfo;
 
 /**
  * Wrapper of {@link ActivityRecord}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityRecordWrapper {

@@ -32,7 +32,6 @@ import java.util.List;
  * Because {@code CarLaunchParamsModifierUpdatable} calls {@code CarLaunchParamsModifierInterface}
  * with {@code mLock} acquired, {@code CarLaunchParamsModifierInterface} shouldn't call
  * {@code CarLaunchParamsModifierUpdatable} again during its execution.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarLaunchParamsModifierInterface {
