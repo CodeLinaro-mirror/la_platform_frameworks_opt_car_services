@@ -20,17 +20,24 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
 import android.annotation.UserIdInt;
+import android.app.role.RoleManager;
 import android.car.app.CarActivityManager;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.car.builtin.view.DisplayHelper;
 import android.car.builtin.window.DisplayAreaOrganizerHelper;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManager;
 import android.os.IBinder;
+import android.os.RemoteException;
 import android.os.ServiceSpecificException;
+import android.os.UserHandle;
 import android.util.ArrayMap;
+import android.util.ArraySet;
 import android.util.Log;
 import android.util.Pair;
 import android.util.SparseIntArray;
@@ -39,11 +46,14 @@ import android.view.Display;
 import com.android.car.internal.dep.Trace;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.internal.annotations.GuardedBy;
+import com.android.internal.annotations.VisibleForTesting;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Implementation of {@link CarLaunchParamsModifierUpdatable}.
@@ -58,6 +68,8 @@ public final class CarLaunchParamsModifierUpdatableImpl
     // Comes from android.os.UserHandle.USER_NULL.
     private static final int USER_NULL = -10000;
 
+    private final Context mContext;
+    private final RoleManager mRoleManager;
     private final CarLaunchParamsModifierInterface mBuiltin;
     @NonNull
     private final CarDisplayCompatScaleProviderUpdatableImpl mDisplayCompatProvider;
@@ -92,14 +104,27 @@ public final class CarLaunchParamsModifierUpdatableImpl
             new ArrayMap<>();
 
     @GuardedBy("mLock")
+    private final ArrayMap<ComponentName, IBinder> mActivityToRootTaskMap = new ArrayMap<>();
+
+    @GuardedBy("mLock")
+    private final Set<IBinder> mKnownRootTasks = new ArraySet<>();
+
+    @GuardedBy("mLock")
     private final Map<IBinder, Integer> mRootTaskLaunchBehaviors = new ArrayMap<>();
 
-    public CarLaunchParamsModifierUpdatableImpl(CarLaunchParamsModifierInterface builtin,
+    private final CarActivityRoutingHelper mRoutingHelper;
+
+    public CarLaunchParamsModifierUpdatableImpl(@NonNull Context context,
+            CarLaunchParamsModifierInterface builtin,
             @NonNull CarDisplayCompatScaleProviderUpdatableImpl carDisplayCompatProvider,
-            CarServiceHelperTaskStackRepository carServiceHelperTaskStackRepository) {
+            CarServiceHelperTaskStackRepository carServiceHelperTaskStackRepository,
+            CarActivityRoutingHelper routingHelper) {
+        mContext = context;
+        mRoleManager = context.getSystemService(RoleManager.class);
         mBuiltin = builtin;
         mDisplayCompatProvider = carDisplayCompatProvider;
         mTaskStackRepository = carServiceHelperTaskStackRepository;
+        mRoutingHelper = routingHelper;
     }
 
     private boolean requiresDisplayCompat(ComponentName launchIntent, int userId) {
@@ -359,7 +384,6 @@ public final class CarLaunchParamsModifierUpdatableImpl
             Slogf.d(TAG, "onCalculate, userId:%d original displayArea:%s activity:%s options:%s",
                     userId, originalDisplayArea, activityName, options);
         }
-        // TODO(b/429003504): refactor this.
         decision:
         synchronized (mLock) {
             // If originalDisplayArea is set, respect that before ActivityOptions check.
@@ -390,15 +414,18 @@ public final class CarLaunchParamsModifierUpdatableImpl
             }
             if (mPersistentActivities.containsKey(activityName)) {
                 targetDisplayArea = mPersistentActivities.get(activityName);
-            } else if (originalDisplayArea == null
-                    && task == null  // launching as a new task
-                    && source != null && !source.isDisplayTrusted()
-                    && !source.allowingEmbedded()) {
-                if (DBG) {
-                    Slogf.d(TAG, "Disallow launch on virtual display for not-embedded activity.");
+            } else {
+                if (originalDisplayArea == null
+                        && task == null  // launching as a new task
+                        && source != null && !source.isDisplayTrusted()
+                        && !source.allowingEmbedded()) {
+                    if (DBG) {
+                        Slogf.d(TAG,
+                                "Disallow launch on virtual display for not-embedded activity.");
+                    }
+                    targetDisplayArea = mBuiltin.getDefaultTaskDisplayAreaOnDisplay(
+                            Display.DEFAULT_DISPLAY);
                 }
-                targetDisplayArea = mBuiltin.getDefaultTaskDisplayAreaOnDisplay(
-                        Display.DEFAULT_DISPLAY);
             }
             if (targetDisplayArea != null && userId == mDriverUser) {
                 // Respect the existing DisplayArea.
@@ -473,7 +500,13 @@ public final class CarLaunchParamsModifierUpdatableImpl
             // cases.
             // TODO(b/441782369): Handle launch behaviors on different displays belonging to the
             // same user.
-            TaskWrapper preferredRootTask = getPreferredRootTaskLocked(task, source, request);
+            TaskWrapper preferredRootTask = null;
+            synchronized (mLock) {
+                preferredRootTask = getPreferredRootTaskLocked(task, source, request);
+                if (preferredRootTask == null && activityName != null) {
+                    preferredRootTask = getPersistentRootTaskLocked(activityName, userId, options);
+                }
+            }
             if (preferredRootTask != null) {
                 outParams.setPreferredRootTask(preferredRootTask);
                 preferredRootTaskApplied = true;
@@ -669,5 +702,148 @@ public final class CarLaunchParamsModifierUpdatableImpl
                 mRootTaskLaunchBehaviors.put(rootTaskToken, behavior);
             }
         }
+    }
+
+    private static boolean isRootTaskDisplayIdSameAsLaunchDisplayId(TaskWrapper rootTask,
+            ActivityOptionsWrapper optionsWrapper) {
+        if (optionsWrapper == null) {
+            return true;
+        }
+        int launchDisplayId = optionsWrapper.getOptions().getLaunchDisplayId();
+        if (launchDisplayId == Display.INVALID_DISPLAY) {
+            if (DBG) {
+                Slogf.d(TAG,
+                        "The launch display Id of the activity is unset, let it open root task");
+            }
+            return true;
+        }
+        int rootTaskDisplayId = rootTask.getTaskDisplayArea().getDisplay().getDisplayId();
+        if (launchDisplayId != rootTaskDisplayId) {
+            if (DBG) {
+                Slogf.d(TAG,
+                        "The launch display Id (%d) of the activity doesn't match"
+                                + " the display Id (%d) (which the root task is added in).",
+                        launchDisplayId, rootTaskDisplayId);
+            }
+            return false;
+        }
+        if (DBG) {
+            Slogf.d(TAG, "The launch display Id of the activity is (%d)", launchDisplayId);
+        }
+        return true;
+    }
+
+    @GuardedBy("mLock")
+    private boolean isRootTaskUserSameAsActivityUserLocked(TaskWrapper rootTask,
+            int userIdFromActivity) {
+        if (userIdFromActivity == UserManagerHelper.USER_SYSTEM) {
+            // System user activity should be allowed to run on any root task
+            return true;
+        }
+        int rootTaskDisplayId = rootTask.getTaskDisplayArea().getDisplay().getDisplayId();
+        int userIdFromRootTask = getUserForDisplayLocked(rootTaskDisplayId);
+        if (userIdFromActivity != userIdFromRootTask) {
+            if (DBG) {
+                Slogf.d(TAG,
+                        "The user id of launched activity (%d) doesn't match the user id"
+                                + " which the display (which the root task is added in)"
+                                + " is assigned to (%d).",
+                        userIdFromActivity, userIdFromRootTask);
+            }
+            return false;
+        }
+        return true;
+    }
+
+
+    /**
+     * Sets the given {@code activities} to be persistent on the root task corresponding to the
+     * given {@code rootTaskToken}.
+     */
+    public void setPersistentActivityOnRootTask(
+            @NonNull List<ComponentName> activities, IBinder rootTaskToken) {
+        try {
+            Trace.beginSection("CarLaunchParamsModifier-setPersistentActivityOnRootTask");
+            synchronized (mLock) {
+                if (rootTaskToken == null) {
+                    int activitiesNum = activities.size();
+                    for (int i = 0; i < activitiesNum; i++) {
+                        mActivityToRootTaskMap.remove(activities.get(i));
+                    }
+                    return;
+                }
+
+                int activitiesNum = activities.size();
+                for (int i = 0; i < activitiesNum; i++) {
+                    mActivityToRootTaskMap.put(activities.get(i), rootTaskToken);
+                }
+                if (!mKnownRootTasks.contains(rootTaskToken)) {
+                    // Seeing the token for the first time, set the listener
+                    removeRootTaskTokenOnDeath(rootTaskToken);
+                    mKnownRootTasks.add(rootTaskToken);
+                }
+            }
+        } finally {
+            Trace.endSection();
+        }
+    }
+
+    private void removeRootTaskTokenOnDeath(IBinder rootTaskToken) {
+        try {
+            rootTaskToken.linkToDeath(() -> removeRootTaskToken(rootTaskToken), /* flags= */ 0);
+        } catch (RemoteException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void removeRootTaskToken(IBinder rootTaskToken) {
+        synchronized (mLock) {
+            mKnownRootTasks.remove(rootTaskToken);
+            // remove all the persistent activities for this root task token from the map,
+            // because the root task itself is removed.
+            Iterator<Map.Entry<ComponentName, IBinder>> iterator =
+                    mActivityToRootTaskMap.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Map.Entry<ComponentName, IBinder> entry = iterator.next();
+                if (entry.getValue().equals(rootTaskToken)) {
+                    iterator.remove();
+                }
+            }
+        }
+    }
+
+    @GuardedBy("mLock")
+    private TaskWrapper getPersistentRootTaskLocked(ComponentName activityName, int userId,
+            ActivityOptionsWrapper options) {
+
+        if (!mRoutingHelper.canRouteTheActivity(activityName, userId)) {
+            return null;
+        }
+
+        IBinder rootTaskToken = mActivityToRootTaskMap.get(activityName);
+        if (rootTaskToken == null) {
+            return null;
+        }
+
+        TaskWrapper mappedRootTask = TaskWrapper.createFromToken(rootTaskToken);
+        if (mappedRootTask == null) {
+            return null;
+        }
+
+        if (!isRootTaskUserSameAsActivityUserLocked(mappedRootTask, userId)) {
+            return null;
+        }
+
+        if (!isRootTaskDisplayIdSameAsLaunchDisplayId(mappedRootTask, options)) {
+            return null;
+        }
+
+        return mappedRootTask;
+    }
+
+    @VisibleForTesting
+    public boolean canRouteTheActivity(ComponentName componentName) {
+        int userId = mBuiltin.getUserAssignedToDisplay(Display.DEFAULT_DISPLAY);
+        return mRoutingHelper.canRouteTheActivity(componentName, userId);
     }
 }

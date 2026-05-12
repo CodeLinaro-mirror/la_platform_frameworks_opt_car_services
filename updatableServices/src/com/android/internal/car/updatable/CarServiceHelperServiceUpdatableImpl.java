@@ -59,6 +59,7 @@ import com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl;
 import com.android.server.wm.CarLaunchParamsModifierInterface;
 import com.android.server.wm.CarLaunchParamsModifierUpdatable;
 import com.android.server.wm.CarLaunchParamsModifierUpdatableImpl;
+import com.android.server.wm.CarActivityRoutingHelper;
 import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
 import com.android.server.wm.CarServiceHelperTaskStackRepository;
 import com.android.server.wm.MediaTemplateActivityInterceptorForSuspension;
@@ -150,10 +151,12 @@ public final class CarServiceHelperServiceUpdatableImpl
         mHandler = new Handler(mHandlerThread.getLooper());
         mCarServiceHelperInterface = (CarServiceHelperInterface) interfaces
                 .get(CarServiceHelperInterface.class.getSimpleName());
+        CarActivityRoutingHelper routingHelper = new CarActivityRoutingHelper(mContext);
         mCarActivityInterceptorUpdatable = new CarActivityInterceptorUpdatableImpl(
                 mContext,
                 (CarActivityInterceptorInterface) interfaces
-                        .get(CarActivityInterceptorInterface.class.getSimpleName()));
+                        .get(CarActivityInterceptorInterface.class.getSimpleName()),
+                routingHelper);
         mCarDisplayCompatScaleProviderUpdatable =
                 new CarDisplayCompatScaleProviderUpdatableImpl(
                     mContext,
@@ -161,9 +164,11 @@ public final class CarServiceHelperServiceUpdatableImpl
                             .get(CarDisplayCompatHelperInterface.class.getSimpleName()));
         mTaskStackRepository = new CarServiceHelperTaskStackRepository();
         mCarLaunchParamsModifierUpdatable = new CarLaunchParamsModifierUpdatableImpl(
+                mContext,
                 (CarLaunchParamsModifierInterface) interfaces.get(
                         CarLaunchParamsModifierInterface.class.getSimpleName()),
-                mCarDisplayCompatScaleProviderUpdatable, mTaskStackRepository);
+                mCarDisplayCompatScaleProviderUpdatable, mTaskStackRepository,
+                routingHelper);
         // Interceptor for the launch of suspended media apps
         mCarActivityInterceptorUpdatable.registerInterceptor(/* index = */ 0,
                 new MediaTemplateActivityInterceptorForSuspension());
@@ -422,7 +427,7 @@ public final class CarServiceHelperServiceUpdatableImpl
         @Override
         public void setPersistentActivitiesOnRootTask(@NonNull List<ComponentName> activities,
                 IBinder rootTaskToken) {
-            mCarActivityInterceptorUpdatable.setPersistentActivityOnRootTask(activities,
+            mCarLaunchParamsModifierUpdatable.setPersistentActivityOnRootTask(activities,
                     rootTaskToken);
         }
 

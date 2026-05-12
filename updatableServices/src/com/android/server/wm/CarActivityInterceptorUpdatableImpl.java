@@ -58,12 +58,7 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
     private static final boolean DBG = Slogf.isLoggable(TAG, Log.DEBUG);
 
     private final Object mLock = new Object();
-    @GuardedBy("mLock")
-    private final ArrayMap<ComponentName, IBinder> mActivityToRootTaskMap = new ArrayMap<>();
-    @GuardedBy("mLock")
-    private final Set<IBinder> mKnownRootTasks = new ArraySet<>();
-    @NonNull
-    private final CarActivityInterceptorInterface mBuiltIn;
+
     @GuardedBy("mLock")
     @NonNull
     private final SparseArray<CarActivityInterceptorUpdatable> mInterceptors = new SparseArray<>();
@@ -71,12 +66,14 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
     @NonNull
     private final RoleManager mRoleManager;
     private final Context mContext;
+    private final CarActivityRoutingHelper mRoutingHelper;
 
     public CarActivityInterceptorUpdatableImpl(@NonNull Context context,
-            @NonNull CarActivityInterceptorInterface builtInInterface) {
-        mBuiltIn = builtInInterface;
+            @NonNull CarActivityInterceptorInterface builtInInterface,
+            CarActivityRoutingHelper routingHelper) {
         mRoleManager = context.getSystemService(RoleManager.class);
         mContext = context;
+        mRoutingHelper = routingHelper;
     }
 
     @Override
@@ -89,38 +86,12 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
         beginTraceSection("CarActivityInterceptor-onInterceptActivityLaunch: "
                 + componentName);
 
-        if (!canRouteTheActivity(componentName)) {
+        if (!mRoutingHelper.canRouteTheActivity(componentName, info.getUserId())) {
             Trace.endSection();
             return null;
         }
 
         synchronized (mLock) {
-            int keyIndex = mActivityToRootTaskMap.indexOfKey(componentName);
-            if (keyIndex >= 0) {
-                IBinder rootTaskToken = mActivityToRootTaskMap.valueAt(keyIndex);
-                if (!isRootTaskUserSameAsActivityUser(rootTaskToken, info)) {
-                    Trace.endSection();
-                    return null;
-                }
-
-                ActivityOptionsWrapper optionsWrapper = info.getCheckedOptions();
-                if (optionsWrapper == null) {
-                    optionsWrapper = ActivityOptionsWrapper.create(ActivityOptions.makeBasic());
-                }
-
-                // Even if the activity is assigned a root task to open in, the launch display ID
-                // should take preference when opening the activity. More details in b/295893892.
-                if (!isRootTaskDisplayIdSameAsLaunchDisplayId(rootTaskToken, optionsWrapper)) {
-                    Trace.endSection();
-                    return null;
-                }
-
-                optionsWrapper.setLaunchRootTask(rootTaskToken);
-                Trace.endSection();
-                return ActivityInterceptResultWrapper.create(info.getIntent(),
-                        optionsWrapper.getOptions());
-            }
-
             for (int i = 0; i < mInterceptors.size(); i++) {
                 CarActivityInterceptorUpdatable interceptor = mInterceptors.valueAt(i);
                 ActivityInterceptResultWrapper result = interceptor.onInterceptActivityLaunch(info);
@@ -135,64 +106,6 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
         return null;
     }
 
-    @VisibleForTesting
-    boolean canRouteTheActivity(ComponentName componentName) {
-        if (componentName == null) {
-            Slogf.i(TAG, "componentName is null . Can't route the activity.");
-            return false;
-        }
-
-        // TODO(b/434721819): Explore if we can cache this info with some listener. Also handle
-        // MUMD and distance display case and multi-display cases.
-        int userId = mBuiltIn.getUserAssignedToDisplay(DEFAULT_DISPLAY);
-        List<String> holders = mRoleManager.getRoleHoldersAsUser(RoleManager.ROLE_HOME,
-                UserHandle.of(userId));
-
-
-        if (holders == null || holders.isEmpty()) {
-            Slogf.i(TAG,
-                    "No activity with ROLE_HOME is set. Currently don't have sufficient "
-                            + "information to route the activity. ");
-            return false;
-        }
-
-        if (holders.contains(componentName.getPackageName()) && handlesHomeIntent(componentName,
-                userId)) {
-            Slogf.i(TAG,
-                    "Request is asking to route the HOME activity. It is not supported. "
-                            + "ComponentName: %s. Current Home activities: %s", componentName,
-                    holders);
-            return false;
-        }
-
-        if (DBG) {
-            Slogf.d(TAG,
-                    "Request is asking to route ComponentName: %s. Current Home activities: %s.",
-                    componentName, holders);
-        }
-        return true;
-    }
-
-    private boolean handlesHomeIntent(ComponentName componentName, int userId) {
-        Intent homeIntent = new Intent(Intent.ACTION_MAIN);
-        homeIntent.addCategory(Intent.CATEGORY_HOME);
-        homeIntent.setPackage(componentName.getPackageName());
-
-        List<ResolveInfo> resolveInfos = mContext.getPackageManager().queryIntentActivitiesAsUser(
-                homeIntent, PackageManager.MATCH_DEFAULT_ONLY, UserHandle.of(userId));
-
-        if (resolveInfos == null || resolveInfos.isEmpty()) {
-            return false;
-        }
-
-        for (ResolveInfo resolveInfo : resolveInfos) {
-            if (resolveInfo.activityInfo != null
-                    && componentName.getClassName().equals(resolveInfo.activityInfo.name)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /**
      * Register a {@link CarActivityInterceptorUpdatable} at the given index
@@ -224,138 +137,14 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
         }
     }
 
-    private boolean isRootTaskDisplayIdSameAsLaunchDisplayId(IBinder rootTaskToken,
-            ActivityOptionsWrapper optionsWrapper) {
-        int launchDisplayId = optionsWrapper.getOptions().getLaunchDisplayId();
-        if (launchDisplayId == INVALID_DISPLAY) {
-            if (DBG) {
-                Slogf.d(TAG,
-                        "The launch display Id of the activity is unset, let it open root task");
-            }
-            return true;
-        }
-        TaskWrapper rootTask = TaskWrapper.createFromToken(rootTaskToken);
-        int rootTaskDisplayId = rootTask.getTaskDisplayArea().getDisplay().getDisplayId();
-        if (launchDisplayId == rootTaskDisplayId) {
-            if (DBG) {
-                Slogf.d(TAG, "The launch display Id of the activity is (%d)", launchDisplayId);
-            }
-            return true;
-        }
-        if (DBG) {
-            Slogf.d(TAG,
-                    "The launch display Id (%d) of the activity doesn't match the display Id (%d)"
-                            + " (which the root task is added in).",
-                    launchDisplayId, rootTaskDisplayId);
-        }
-        return false;
-    }
 
-    private boolean isRootTaskUserSameAsActivityUser(IBinder rootTaskToken,
-            ActivityInterceptorInfoWrapper activityInterceptorInfoWrapper) {
-        TaskWrapper rootTask = TaskWrapper.createFromToken(rootTaskToken);
-        if (rootTask == null) {
-            Slogf.w(TAG, "Root task not found.");
-            return false;
-        }
-        if (rootTask.getTaskDisplayArea() == null) {
-            Slogf.w(TAG, "Root task's DisplayArea not found.");
-            return false;
-        }
-        int userIdFromActivity = activityInterceptorInfoWrapper.getUserId();
-        if (userIdFromActivity == UserHandle.SYSTEM.getIdentifier()) {
-            // System user activity should be allowed to run on any root task
-            return true;
-        }
-        int userIdFromRootTask = mBuiltIn.getUserAssignedToDisplay(rootTask
-                .getTaskDisplayArea().getDisplay().getDisplayId());
-        if (userIdFromActivity == userIdFromRootTask) {
-            return true;
-        }
-        if (DBG) {
-            Slogf.d(TAG,
-                    "The user id of launched activity (%d) doesn't match the user id which the "
-                            + "display (which the root task is added in) is assigned to (%d).",
-                    userIdFromActivity, userIdFromRootTask);
-        }
-        return false;
-    }
-
-    /**
-     * Sets the given {@code activities} to be persistent on the root task corresponding to the
-     * given {@code rootTaskToken}.
-     *
-     * <p>If {@code rootTaskToken} is {@code null}, then the earlier root task associations of the
-     * given {@code activities} will be removed.
-     *
-     * @param activities the list of activities which have to be persisted.
-     * @param rootTaskToken the binder token of the root task which the activities have to be
-     *     persisted on.
-     */
-    public void setPersistentActivityOnRootTask(
-            @NonNull List<ComponentName> activities, IBinder rootTaskToken) {
-        try {
-            beginTraceSection("CarActivityInterceptor-setPersistentActivityOnRootTask: "
-                    + rootTaskToken);
-            synchronized (mLock) {
-                if (rootTaskToken == null) {
-                    int activitiesNum = activities.size();
-                    for (int i = 0; i < activitiesNum; i++) {
-                        mActivityToRootTaskMap.remove(activities.get(i));
-                    }
-                    return;
-                }
-
-                int activitiesNum = activities.size();
-                for (int i = 0; i < activitiesNum; i++) {
-                    mActivityToRootTaskMap.put(activities.get(i), rootTaskToken);
-                }
-                if (!mKnownRootTasks.contains(rootTaskToken)) {
-                    // Seeing the token for the first time, set the listener
-                    removeRootTaskTokenOnDeath(rootTaskToken);
-                    mKnownRootTasks.add(rootTaskToken);
-                }
-            }
-        } finally {
-            Trace.endSection();
-        }
-    }
-
-    private void removeRootTaskTokenOnDeath(IBinder rootTaskToken) {
-        try {
-            rootTaskToken.linkToDeath(() -> removeRootTaskToken(rootTaskToken), /* flags= */ 0);
-        } catch (RemoteException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void removeRootTaskToken(IBinder rootTaskToken) {
-        synchronized (mLock) {
-            mKnownRootTasks.remove(rootTaskToken);
-            // remove all the persistent activities for this root task token from the map,
-            // because the root task itself is removed.
-            Iterator<Map.Entry<ComponentName, IBinder>> iterator =
-                    mActivityToRootTaskMap.entrySet().iterator();
-            while (iterator.hasNext()) {
-                Map.Entry<ComponentName, IBinder> entry = iterator.next();
-                if (entry.getValue().equals(rootTaskToken)) {
-                    iterator.remove();
-                }
-            }
-        }
-    }
 
     private void beginTraceSection(String sectionName) {
         // Traces can only have max 127 characters
         Trace.beginSection(sectionName.substring(0, Math.min(sectionName.length(), 127)));
     }
 
-    @VisibleForTesting
-    public Map<ComponentName, IBinder> getActivityToRootTaskMap() {
-        synchronized (mLock) {
-            return mActivityToRootTaskMap;
-        }
-    }
+
 
     /**
      * Dump {code CarActivityInterceptorUpdatableImpl#mActivityToRootTaskMap}
@@ -363,19 +152,7 @@ public final class CarActivityInterceptorUpdatableImpl implements CarActivityInt
     public void dump(IndentingPrintWriter writer) {
         writer.println(TAG);
         writer.increaseIndent();
-        writer.println("Activity to root task map:");
-        writer.increaseIndent();
-        synchronized (mLock) {
-            if (mActivityToRootTaskMap.size() == 0) {
-                writer.println("No activity persisted on a root task");
-            } else {
-                for (int i = 0; i < mActivityToRootTaskMap.size(); i++) {
-                    writer.println("Activity name: " + mActivityToRootTaskMap.keyAt(i)
-                            + " - Binder object: " + mActivityToRootTaskMap.valueAt(i));
-                }
-            }
-        }
-        writer.decreaseIndent();
+
         writer.println("Activity interceptors:");
         writer.increaseIndent();
         synchronized (mLock) {
