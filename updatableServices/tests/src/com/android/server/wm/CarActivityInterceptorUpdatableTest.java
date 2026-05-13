@@ -88,6 +88,8 @@ public class CarActivityInterceptorUpdatableTest {
     @Mock
     private CarActivityInterceptorUpdatable mMockInterceptor;
     @Mock
+    private CarActivityRoutingHelper mMockRoutingHelper;
+    @Mock
     private ActivityInterceptorInfoWrapper mMockInfo;
     @Mock
     private Context mContext;
@@ -138,8 +140,9 @@ public class CarActivityInterceptorUpdatableTest {
         when(mContext.getPackageManager()).thenReturn(mPackageManager);
         when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(
                 new ArrayList<>(Arrays.asList("fakeHome")));
+        when(mMockRoutingHelper.canRouteTheActivity(any(), anyInt())).thenReturn(true);
         mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
+                mCarActivityInterceptorInterface, mMockRoutingHelper);
     }
 
     @After
@@ -211,221 +214,7 @@ public class CarActivityInterceptorUpdatableTest {
         assertThat(result).isNull();
     }
 
-    @Test
-    public void interceptActivityLaunch_unknownActivity_returnsNull() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken1);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent("com.example.app3",
-                        "com.example.app3.MainActivity");
 
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-
-        assertThat(result).isNull();
-    }
-
-    @Test
-    public void interceptActivityLaunch_nullOptions_persistedActivity_setsLaunchRootTask() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken1);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities.get(0).getPackageName(),
-                        activities.get(0).getClassName(), /* options= */ null);
-
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getInterceptResult().getActivityOptions().getLaunchRootTask())
-                .isEqualTo(WindowContainer.fromBinder(mRootTaskToken1)
-                        .mRemoteToken.toWindowContainerToken());
-    }
-
-    @Test
-    public void interceptActivityLaunch_persistedActivity_differentLaunchDisplayId_returnsNull() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken2);
-        ActivityOptions options = ActivityOptions.makeBasic();
-        options.setLaunchDisplayId(DISPLAY_ID_1);
-
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities.get(0).getPackageName(),
-                        activities.get(0).getClassName(), /* options= */ options);
-
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-        assertThat(result).isNull();
-    }
-
-    @Test
-    public void interceptActivityLaunch_persistedActivity_setsLaunchRootTask() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken1);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities.get(0).getPackageName(),
-                        activities.get(0).getClassName());
-
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getInterceptResult().getActivityOptions().getLaunchRootTask())
-                .isEqualTo(WindowContainer.fromBinder(mRootTaskToken1)
-                        .mRemoteToken.toWindowContainerToken());
-    }
-
-    @Test
-    public void interceptActivityLaunch_persistedActivity_differentUser_doesNothing() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken1);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities.get(0).getPackageName(),
-                        activities.get(0).getClassName(), /* userId= */ PASSENGER_USER_ID);
-
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-
-        assertThat(result).isNull();
-    }
-
-    @Test
-    public void interceptActivityLaunch_persistedActivity_systemUser_setsLaunchRootTask() {
-        List<ComponentName> activities = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities, mRootTaskToken1);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities.get(0).getPackageName(),
-                        activities.get(0).getClassName(),
-                        /* userId= */ UserHandle.SYSTEM.getIdentifier());
-
-        ActivityInterceptResultWrapper result =
-                mInterceptor.onInterceptActivityLaunch(info);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getInterceptResult().getActivityOptions().getLaunchRootTask())
-                .isEqualTo(WindowContainer.fromBinder(mRootTaskToken1)
-                        .mRemoteToken.toWindowContainerToken());
-    }
-
-    @Test
-    public void setPersistentActivity_nullLaunchRootTask_removesAssociation() {
-        List<ComponentName> activities1 = List.of(
-                ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
-        );
-        List<ComponentName> activities2 = List.of(
-                ComponentName.unflattenFromString("com.example.app3/com.example.app3.MainActivity"),
-                ComponentName.unflattenFromString("com.example.app4/com.example.app4.MainActivity")
-        );
-        mInterceptor.setPersistentActivityOnRootTask(activities1, mRootTaskToken1);
-        mInterceptor.setPersistentActivityOnRootTask(activities2, mRootTaskToken2);
-        ActivityInterceptorInfoWrapper info =
-                createActivityInterceptorInfoWithMainIntent(activities1.get(0).getPackageName(),
-                        activities1.get(0).getClassName());
-
-        mInterceptor.setPersistentActivityOnRootTask(activities1, null);
-
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(info);
-        assertThat(result).isNull();
-        assertThat(mInterceptor.getActivityToRootTaskMap()).containsExactly(
-                activities2.get(0), mRootTaskToken2,
-                activities2.get(1), mRootTaskToken2
-        );
-    }
-
-    @Test
-    public void test_canRouteTheActivity_nullComponentName_returnsFalse() {
-        assertThat(mInterceptor.canRouteTheActivity(null)).isFalse();
-    }
-
-    @Test
-    public void test_canRouteTheActivity_nullHolder_returnsFalse() {
-        when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(null);
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
-
-        assertThat(mInterceptor
-                .canRouteTheActivity(new ComponentName(mContext, "test"))).isFalse();
-    }
-
-    @Test
-    public void test_canRouteTheActivity_emptyHolder_returnsFalse() {
-        when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(new ArrayList<>());
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
-
-        assertThat(mInterceptor
-                .canRouteTheActivity(new ComponentName(mContext, "test"))).isFalse();
-    }
-
-    @Test
-    public void test_canRouteTheActivity_homeActivity_returnsFalse() {
-        String homePackage = "my.home.package";
-        String homeActivity = "HomeActivity";
-        when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(new ArrayList<>(
-                List.of(homePackage)));
-        ResolveInfo resolveInfo = new ResolveInfo();
-        resolveInfo.activityInfo = new ActivityInfo();
-        resolveInfo.activityInfo.packageName = homePackage;
-        resolveInfo.activityInfo.name = homeActivity;
-        when(mPackageManager.queryIntentActivitiesAsUser(any(), anyInt(), any(UserHandle.class)))
-                .thenReturn(List.of(resolveInfo));
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
-
-        assertThat(mInterceptor
-                .canRouteTheActivity(new ComponentName(homePackage, homeActivity))).isFalse();
-    }
-
-    @Test
-    public void test_canRouteTheActivity_nonHomeActivityInHomePackage_returnsTrue() {
-        String homePackage = "my.home.package";
-        String nonHomeActivity = "NonHomeActivity";
-        when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(new ArrayList<>(
-                List.of(homePackage)));
-        ResolveInfo resolveInfo = new ResolveInfo();
-        resolveInfo.activityInfo = new ActivityInfo();
-        resolveInfo.activityInfo.packageName = homePackage;
-        resolveInfo.activityInfo.name = "SomeOtherHomeActivity";
-        when(mPackageManager.queryIntentActivitiesAsUser(any(), anyInt(), any(UserHandle.class)))
-                .thenReturn(List.of(resolveInfo));
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
-
-        assertThat(mInterceptor
-                .canRouteTheActivity(new ComponentName(homePackage, nonHomeActivity))).isTrue();
-    }
-
-    @Test
-    public void test_canRouteTheActivity_returnsTrue() {
-        String homePackage = "my.home.package";
-        String nonHomePackage = "my.nonHome.package";
-        String anyActivity = "homeActivity";
-        when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(new ArrayList<>(
-                List.of(homePackage)));
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface);
-
-        assertThat(mInterceptor
-                .canRouteTheActivity(new ComponentName(nonHomePackage, anyActivity))).isTrue();
-    }
 
     @Test
     public void registerInterceptor_works() {
