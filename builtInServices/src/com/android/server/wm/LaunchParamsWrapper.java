@@ -39,6 +39,14 @@ public final class LaunchParamsWrapper {
      * influencing the bounds.
      */
     public static int RESULT_CONTINUE = LaunchParamsController.LaunchParamsModifier.RESULT_CONTINUE;
+    /**
+     * Stops once we are done with preferred display calculation.
+     */
+    public static int PHASE_DISPLAY = LaunchParamsController.LaunchParamsModifier.PHASE_DISPLAY;
+    /**
+     * Stops once we are done with window bounds calculation.
+     */
+    public static int PHASE_BOUNDS = LaunchParamsController.LaunchParamsModifier.PHASE_BOUNDS;
 
     private final LaunchParamsController.LaunchParams mLaunchParams;
 

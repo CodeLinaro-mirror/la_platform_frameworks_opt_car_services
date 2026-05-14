@@ -150,6 +150,8 @@ package com.android.server.wm {
     method public void setPreferredRootTask(com.android.server.wm.TaskWrapper);
     method public void setPreferredTaskDisplayArea(com.android.server.wm.TaskDisplayAreaWrapper);
     method public void setWindowingMode(int);
+    field public static int PHASE_BOUNDS;
+    field public static int PHASE_DISPLAY;
     field public static int RESULT_CONTINUE;
     field public static int RESULT_DONE;
     field public static int RESULT_SKIP;
