@@ -16,6 +16,9 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH;
+import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_REDIRECT_ON_CONTAINER;
+
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.FLAG_PRIVATE;
 import static android.view.Display.FLAG_TRUSTED;
@@ -289,6 +292,11 @@ public class CarLaunchParamsModifierUpdatableTest {
                 FLAG_TRUSTED, /* type= */ Display.TYPE_OVERLAY);
         mDisplayArea99Random = mockDisplay(mDisplay99Random, RANDOM_DISPLAY_ID_99,
                 FLAG_TRUSTED, /* type= */ 0);
+
+        Display[] displays = new Display[]{mDisplay0ForDriver, mDisplay1Private,
+                mDisplay10ForPassenger, mDisplay11ForPassenger, mDisplay2Virtual,
+                mDisplay3Overlay, mDisplay99Random};
+        when(mDisplayManager.getDisplays()).thenReturn(displays);
 
         mModifier = new CarLaunchParamsModifier(mContext);
         mBuiltin = mModifier.getBuiltinInterface();
@@ -1302,6 +1310,42 @@ public class CarLaunchParamsModifierUpdatableTest {
         assertThat(canRoute).isFalse();
     }
 
+    @Test
+    public void testDynamicRedirection_toDisplayArea_viaRedirectExtra() {
+        when(mDisplay2Virtual.getUniqueId()).thenReturn("virtual:test");
+        ActivityStarter.Request request = new ActivityStarter.Request();
+        request.intent = new Intent();
+        request.intent.putExtra(LAUNCH_REDIRECT_ON_CONTAINER, "virtual:test");
+        mTask.mUserId = 1001;
 
+        mCurrentParams.mPreferredTaskDisplayArea = null;
+        int result = mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, request, /* phase= */ 0,
+                mCurrentParams, mOutParams);
+
+        assertThat(result).isEqualTo(TaskLaunchParamsModifier.RESULT_DONE);
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea2Virtual);
+    }
+
+    @Test
+    public void testDynamicRedirection_toRootTask_viaTrampolineExtra() {
+        mTaskStackRepository.onRootTaskAppeared("test_root_task", mSourceRootTaskToken);
+        TaskWrapper mockRootTaskWrapper = mockTaskWrapper(mSourceRootTaskToken,
+                DEFAULT_DISPLAY, UserHandle.USER_SYSTEM);
+        when(mockRootTaskWrapper.getTask()).thenReturn(mSourceRootTask);
+
+        ActivityStarter.Request request = new ActivityStarter.Request();
+        request.intent = new Intent();
+        request.intent.putExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH, "test_root_task");
+        mTask.mUserId = 1001;
+
+        mCurrentParams.mPreferredTaskDisplayArea = null;
+        int result = mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, request, /* phase= */ 0,
+                mCurrentParams, mOutParams);
+
+        assertThat(result).isEqualTo(TaskLaunchParamsModifier.RESULT_DONE);
+        assertThat(mOutParams.mPreferredRootTask).isEqualTo(mSourceRootTask);
+    }
 }
 

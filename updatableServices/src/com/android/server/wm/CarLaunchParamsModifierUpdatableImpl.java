@@ -16,6 +16,9 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH;
+import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_REDIRECT_ON_CONTAINER;
+
 import static com.android.server.wm.LaunchParamsWrapper.PHASE_DISPLAY;
 
 import android.annotation.NonNull;
@@ -418,7 +421,23 @@ public final class CarLaunchParamsModifierUpdatableImpl
             }
             if (mPersistentActivities.containsKey(activityName)) {
                 targetDisplayArea = mPersistentActivities.get(activityName);
-            } else {
+            }
+
+            if (targetDisplayArea == null && request != null && request.getIntent() != null) {
+                Intent intent = request.getIntent();
+                if (intent.hasExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                        || intent.hasExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH)) {
+                    String containerName = intent.hasExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                            ? intent.getStringExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                            : intent.getStringExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH);
+                    int displayId = mRoutingHelper.getLogicalDisplayId(containerName);
+                    if (displayId != Display.INVALID_DISPLAY) {
+                        targetDisplayArea = mBuiltin.getDefaultTaskDisplayAreaOnDisplay(displayId);
+                    }
+                }
+            }
+
+            if (targetDisplayArea == null) {
                 if (originalDisplayArea == null
                         && task == null  // launching as a new task
                         && source != null && !source.isDisplayTrusted()
@@ -507,6 +526,9 @@ public final class CarLaunchParamsModifierUpdatableImpl
             TaskWrapper preferredRootTask = null;
             synchronized (mLock) {
                 preferredRootTask = getPreferredRootTaskLocked(task, source, request);
+                if (preferredRootTask == null) {
+                    preferredRootTask = getLaunchRedirectRootTask(request);
+                }
                 if (preferredRootTask == null && activityName != null) {
                     preferredRootTask = getPersistentRootTaskLocked(activityName, userId, options);
                 }
@@ -814,6 +836,25 @@ public final class CarLaunchParamsModifierUpdatableImpl
                 }
             }
         }
+    }
+
+    @Nullable
+    private TaskWrapper getLaunchRedirectRootTask(@Nullable RequestWrapper request) {
+        if (request == null || request.getIntent() == null) {
+            return null;
+        }
+        Intent intent = request.getIntent();
+        if (intent.hasExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                || intent.hasExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH)) {
+            String containerName = intent.hasExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                    ? intent.getStringExtra(LAUNCH_REDIRECT_ON_CONTAINER)
+                    : intent.getStringExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH);
+            IBinder rootTaskToken = mTaskStackRepository.getLaunchRootTaskToken(containerName);
+            if (rootTaskToken != null) {
+                return TaskWrapper.createFromToken(rootTaskToken);
+            }
+        }
+        return null;
     }
 
     @GuardedBy("mLock")

@@ -24,17 +24,14 @@ import android.annotation.Nullable;
 import android.annotation.SystemApi;
 import android.app.ActivityOptions;
 import android.car.builtin.util.Slogf;
-import android.car.builtin.view.DisplayHelper;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
-import android.hardware.display.DisplayManager;
 import android.os.IBinder;
 import android.util.Log;
-import android.view.Display;
 
 import com.android.internal.annotations.VisibleForTesting;
 
@@ -73,11 +70,13 @@ public final class CarLaunchRedirectActivityInterceptor implements
     static final String LAUNCH_ACTIVITY_OPTIONS = NAMESPACE_KEY + ".launch_activity_options";
     @VisibleForTesting
     static final String LAUNCH_ACTIVITY_DISPLAY_ID = NAMESPACE_KEY + ".launch_activity_display_id";
+    @VisibleForTesting
+    static final String LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH =
+            NAMESPACE_KEY + ".launch_container_for_redirected_launch";
 
     private final CarServiceHelperTaskStackRepository mTaskStackRepository;
     @NonNull
     private final Context mContext;
-    private final DisplayManager mDisplayManager;
     /**
      * Use the router activity to launch the intended activity on the desired display. Since this
      * activity would reside in the SystemUI process, it will have the required permission to launch
@@ -90,12 +89,13 @@ public final class CarLaunchRedirectActivityInterceptor implements
      */
     @Nullable
     private final Set<String> mAllowlist;
+    private final CarActivityRoutingHelper mRoutingHelper;
 
     public CarLaunchRedirectActivityInterceptor(@NonNull Context context,
             @NonNull CarServiceHelperTaskStackRepository taskStackRepository) {
         mContext = context;
-        mDisplayManager = context.getSystemService(DisplayManager.class);
         mTaskStackRepository = taskStackRepository;
+        mRoutingHelper = new CarActivityRoutingHelper(context);
         PackageManager packageManager = context.getPackageManager();
         if (packageManager == null) {
             mRouterActivity = null;
@@ -147,38 +147,35 @@ public final class CarLaunchRedirectActivityInterceptor implements
         }
         String containerName = launchIntent.getExtras().getString(LAUNCH_REDIRECT_ON_CONTAINER);
         IBinder rootTaskToken = mTaskStackRepository.getLaunchRootTaskToken(containerName);
-        if (rootTaskToken != null) {
-            if (DBG) {
-                Slogf.d(TAG, "Launch activity %s on root task %s", launchIntent.getComponent(),
-                        containerName);
-            }
-            launchOptions.setLaunchRootTask(rootTaskToken);
-            return ActivityInterceptResultWrapper.create(launchIntent, launchOptions.getOptions());
-        }
-        // Fall through to launch activity on a private display since root task not found
 
-        // Check access private display id permission for a launch redirect on a private display
-        if (!ensureAccessPrivateDisplayIdPermission(info)) {
-            return null;
+        boolean isValidRootTask = rootTaskToken != null;
+        int logicalDisplay = mRoutingHelper.getLogicalDisplayId(containerName);
+        boolean isValidDisplay = logicalDisplay != INVALID_DISPLAY;
+
+        if (!isValidRootTask && !isValidDisplay) {
+            return null; // Fast fail
         }
-        // Launch the router activity
+
+        // If it's a display redirection (not root task), check permission!
+        if (!isValidRootTask) {
+            if (!ensureAccessPrivateDisplayIdPermission(info)) {
+                return null;
+            }
+        }
+
+        // Remove extra to prevent infinite loop in interceptor
+        launchIntent.removeExtra(LAUNCH_REDIRECT_ON_CONTAINER);
+
         Intent intent = new Intent();
         intent.setComponent(mRouterActivity);
-
-        int launchDisplayId = getLogicalDisplayId(containerName);
-        if (DBG) {
-            Slogf.d(TAG, "Launch activity %s on %d", launchIntent.getComponent(), launchDisplayId);
-        }
-        if (launchDisplayId == INVALID_DISPLAY) {
-            return null;
-        }
-
-        launchIntent.removeExtra(LAUNCH_REDIRECT_ON_CONTAINER);
         intent.putExtra(LAUNCH_ACTIVITY, launchIntent);
+        intent.putExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH, containerName);
+
+        // Forward the launch options if present
         if (launchOptions.getOptions() != null) {
             intent.putExtra(LAUNCH_ACTIVITY_OPTIONS, launchOptions.getOptions().toBundle());
         }
-        intent.putExtra(LAUNCH_ACTIVITY_DISPLAY_ID, launchDisplayId);
+
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return ActivityInterceptResultWrapper.create(intent, launchOptions.getOptions());
     }
@@ -243,19 +240,5 @@ public final class CarLaunchRedirectActivityInterceptor implements
             return routerActivity;
         }
         return null;
-    }
-
-    private int getLogicalDisplayId(String uniqueDisplayName) {
-        if (mDisplayManager == null) {
-            Slogf.e(TAG, "DisplayManager is null");
-            return INVALID_DISPLAY;
-        }
-        for (Display display : mDisplayManager.getDisplays()) {
-            String displayName = DisplayHelper.getUniqueId(display);
-            if (Objects.equals(displayName, uniqueDisplayName)) {
-                return display.getDisplayId();
-            }
-        }
-        return INVALID_DISPLAY;
     }
 }

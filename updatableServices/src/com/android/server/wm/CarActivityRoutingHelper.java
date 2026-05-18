@@ -19,16 +19,20 @@ package com.android.server.wm;
 import android.annotation.NonNull;
 import android.app.role.RoleManager;
 import android.car.builtin.util.Slogf;
+import android.car.builtin.view.DisplayHelper;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.hardware.display.DisplayManager;
 import android.os.UserHandle;
 import android.util.Log;
+import android.view.Display;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Helper class to check if an activity can be routed.
@@ -42,10 +46,12 @@ public final class CarActivityRoutingHelper {
 
     private final Context mContext;
     private final RoleManager mRoleManager;
+    private final DisplayManager mDisplayManager;
 
     public CarActivityRoutingHelper(@NonNull Context context) {
         mContext = context;
         mRoleManager = context.getSystemService(RoleManager.class);
+        mDisplayManager = context.getSystemService(DisplayManager.class);
     }
 
     /**
@@ -104,5 +110,22 @@ public final class CarActivityRoutingHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Gets the logical display id for a given unique display name.
+     */
+    public int getLogicalDisplayId(String uniqueDisplayName) {
+        if (mDisplayManager == null) {
+            Slogf.e(TAG, "DisplayManager is null");
+            return Display.INVALID_DISPLAY;
+        }
+        for (Display display : mDisplayManager.getDisplays()) {
+            String displayName = DisplayHelper.getUniqueId(display);
+            if (Objects.equals(displayName, uniqueDisplayName)) {
+                return display.getDisplayId();
+            }
+        }
+        return Display.INVALID_DISPLAY;
     }
 }
