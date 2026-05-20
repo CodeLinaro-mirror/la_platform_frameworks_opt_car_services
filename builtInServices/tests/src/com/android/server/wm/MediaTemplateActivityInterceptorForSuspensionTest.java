@@ -68,8 +68,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
             "androidx.car.app.media.action.MEDIA_TEMPLATE_V2";
     private static final ActivityOptions BASIC_ACTIVITY_OPTIONS = ActivityOptions.makeBasic();
 
-    private final ActivityInterceptorInfoWrapper mMockInfo =
-            mock(ActivityInterceptorInfoWrapper.class);
+    private final ActivityInterceptorCallback.ActivityInterceptorInfo mMockInfo =
+            mock(ActivityInterceptorCallback.ActivityInterceptorInfo.class);
     private final UserPackage mMockUserPackage = mock(UserPackage.class);
     private final SuspendDialogInfo mSuspendDialogInfo = new SuspendDialogInfo.Builder().build();
 
@@ -97,7 +97,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         Intent intent = new Intent();
         when(mMockInfo.getIntent()).thenReturn(intent);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
     }
@@ -108,7 +109,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         Intent intent = new Intent(ACTION_MEDIA_TEMPLATE);
         when(mMockInfo.getIntent()).thenReturn(intent);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
     }
@@ -120,7 +122,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         intent.putExtra(EXTRA_MEDIA_COMPONENT, componentName.flattenToShortString());
         when(mMockInfo.getIntent()).thenReturn(intent);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
     }
@@ -134,7 +137,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(false);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
     }
@@ -148,7 +152,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(true);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityIntercept(result);
     }
@@ -162,7 +167,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(true);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityIntercept(result);
     }
@@ -176,7 +182,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(true);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityIntercept(result);
     }
@@ -190,7 +197,8 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(true);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityIntercept(result);
     }
@@ -204,15 +212,17 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         when(mMockPackageManagerInternal.isPackageSuspended(PACKAGE_NAME, USER_ID))
                 .thenReturn(true);
 
-        ActivityInterceptResultWrapper result = mInterceptor.onInterceptActivityLaunch(mMockInfo);
+        ActivityInterceptorCallback.ActivityInterceptResult result =
+                mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
     }
 
-    private void assertActivityIntercept(ActivityInterceptResultWrapper result) {
+    private void assertActivityIntercept(
+            ActivityInterceptorCallback.ActivityInterceptResult result) {
         assertThat(result).isNotNull();
 
-        Intent intent = result.getInterceptResult().getIntent();
+        Intent intent = result.getIntent();
         String suspendedPackageName = intent.getStringExtra(EXTRA_SUSPENDED_PACKAGE);
         SuspendDialogInfo suspendedDialog = intent.getParcelableExtra(
                 EXTRA_DIALOG_INFO,
@@ -222,7 +232,7 @@ public final class MediaTemplateActivityInterceptorForSuspensionTest {
         assertThat(suspendedPackageName).isEqualTo(PACKAGE_NAME);
         assertThat(suspendedDialog).isEqualTo(mSuspendDialogInfo);
         // Assert ActivityOptions
-        ActivityOptions activityOptions = result.getInterceptResult().getActivityOptions();
+        ActivityOptions activityOptions = result.getActivityOptions();
         assertThat(activityOptions.getPackageName())
                 .isEqualTo(BASIC_ACTIVITY_OPTIONS.getPackageName());
         assertThat(activityOptions.getLaunchActivityType())

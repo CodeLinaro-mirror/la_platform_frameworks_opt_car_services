@@ -21,7 +21,6 @@ import android.annotation.SystemApi;
 import android.os.Bundle;
 import android.os.UserHandle;
 
-import com.android.server.wm.CarActivityInterceptorUpdatable;
 import com.android.server.wm.CarDisplayCompatScaleProviderUpdatable;
 import com.android.server.wm.CarLaunchParamsModifierUpdatable;
 
@@ -47,8 +46,6 @@ public interface CarServiceHelperServiceUpdatable {
     void onFactoryReset(@NonNull BiConsumer<Integer, Bundle> processFactoryReset);
 
     CarLaunchParamsModifierUpdatable getCarLaunchParamsModifierUpdatable();
-
-    CarActivityInterceptorUpdatable getCarActivityInterceptorUpdatable();
 
     /**
      * @return updatable implemtantion of CarDisplayCompatScaleProvider

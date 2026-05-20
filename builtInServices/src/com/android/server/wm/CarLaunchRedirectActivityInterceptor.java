@@ -41,17 +41,18 @@ import java.util.Set;
 
 /**
  * This class handles launching the application on a private display or a root task.
+ *
+ * @hide
  */
-@SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CarLaunchRedirectActivityInterceptor implements
-        CarActivityInterceptorUpdatable {
+        ActivityInterceptorCallback {
     // TODO(b/402624224): Enforce checks for multi user policy
     public static final String TAG =
             CarLaunchRedirectActivityInterceptor.class.getSimpleName();
     private static final boolean DBG = Slogf.isLoggable(TAG, Log.DEBUG);
     private static final int INVALID_DISPLAY = -1;
-    private static final ActivityOptionsWrapper EMPTY_LAUNCH_OPTIONS_WRAPPER =
-            ActivityOptionsWrapper.create(ActivityOptions.makeBasic());
+    private static final ActivityOptions EMPTY_LAUNCH_OPTIONS =
+            ActivityOptions.makeBasic();
     private static final String NAMESPACE_KEY = "com.android.car.app.launch_redirect";
 
     @VisibleForTesting
@@ -118,8 +119,8 @@ public final class CarLaunchRedirectActivityInterceptor implements
 
     @Nullable
     @Override
-    public ActivityInterceptResultWrapper onInterceptActivityLaunch(
-            ActivityInterceptorInfoWrapper info) {
+    public ActivityInterceptorCallback.ActivityInterceptResult onInterceptActivityLaunch(
+            ActivityInterceptorCallback.ActivityInterceptorInfo info) {
         if (mRouterActivity == null) {
             return null;
         }
@@ -141,9 +142,9 @@ public final class CarLaunchRedirectActivityInterceptor implements
         } else if (DBG) {
             Slogf.d(TAG, "Activity %s allowlisted", launchIntent.getComponent());
         }
-        ActivityOptionsWrapper launchOptions = info.getCheckedOptions();
+        ActivityOptions launchOptions = info.getCheckedOptions();
         if (launchOptions == null) {
-            launchOptions = EMPTY_LAUNCH_OPTIONS_WRAPPER;
+            launchOptions = EMPTY_LAUNCH_OPTIONS;
         }
         String containerName = launchIntent.getExtras().getString(LAUNCH_REDIRECT_ON_CONTAINER);
         IBinder rootTaskToken = mTaskStackRepository.getLaunchRootTaskToken(containerName);
@@ -172,15 +173,16 @@ public final class CarLaunchRedirectActivityInterceptor implements
         intent.putExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH, containerName);
 
         // Forward the launch options if present
-        if (launchOptions.getOptions() != null) {
-            intent.putExtra(LAUNCH_ACTIVITY_OPTIONS, launchOptions.getOptions().toBundle());
+        if (launchOptions != null) {
+            intent.putExtra(LAUNCH_ACTIVITY_OPTIONS, launchOptions.toBundle());
         }
 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return ActivityInterceptResultWrapper.create(intent, launchOptions.getOptions());
+        return new ActivityInterceptorCallback.ActivityInterceptResult(intent, launchOptions);
     }
 
-    private boolean ensureAccessPrivateDisplayIdPermission(ActivityInterceptorInfoWrapper info) {
+    private boolean ensureAccessPrivateDisplayIdPermission(
+            ActivityInterceptorCallback.ActivityInterceptorInfo info) {
         int callingPid = info.getCallingPid();
         int callingUid = info.getCallingUid();
         boolean hasPermission = (mContext.checkPermission(PERMISSION_ACCESS_PRIVATE_DISPLAY_ID,

@@ -55,7 +55,7 @@ import java.util.List;
  *
  * @hide
  */
-public final class CarDisplayCompatHelper implements CarDisplayCompatHelperInterface {
+public final class CarDisplayCompatHelper {
     private final PackageManager mPackageManager;
     private final ActivityManagerInternal mActivityManagerInternal;
     private final UserManagerInternal mUserManagerInternal;
@@ -67,30 +67,25 @@ public final class CarDisplayCompatHelper implements CarDisplayCompatHelperInter
     }
 
     @NonNull
-    @Override
     public Pair<Integer, Integer> getCurrentAndTargetUserIds() {
         return mActivityManagerInternal.getCurrentAndTargetUserIds();
     }
 
-    @Override
     public int getMainDisplayAssignedToUser(int userId) {
         return mUserManagerInternal.getMainDisplayAssignedToUser(userId);
     }
 
     @SuppressLint("MissingPermission")
-    @Override
     public PackageInfo getPackageInfoAsUser(@NonNull String packageName,
             @NonNull PackageManager.PackageInfoFlags flags, int userId)
             throws PackageManager.NameNotFoundException {
         return mPackageManager.getPackageInfoAsUser(packageName, flags, userId);
     }
 
-    @Override
     public String getStringForUser(ContentResolver resolver, String name, int userId) {
         return Settings.Secure.getStringForUser(resolver, name, userId);
     }
 
-    @Override
     public boolean putStringForUser(ContentResolver resolver, String name, String value,
             int userId) {
         return Settings.Secure.putStringForUser(resolver, name, value, userId);
@@ -100,7 +95,6 @@ public final class CarDisplayCompatHelper implements CarDisplayCompatHelperInter
      * Implementation is exact copy of {@code CompatModePackages#getScalingFactor}
      */
     @SuppressLint("MissingPermission")
-    @Override
     public float getCompatModeScalingFactor(@NonNull String packageName,
             @NonNull UserHandle userHandle) {
         boolean isDownscaled =
@@ -155,7 +149,6 @@ public final class CarDisplayCompatHelper implements CarDisplayCompatHelperInter
     }
 
     @NonNull
-    @Override
     public List<ApplicationInfo> getInstalledApplicationsAsUser(
             @NonNull PackageManager.ApplicationInfoFlags flags, int userId) {
         return mPackageManager.getInstalledApplicationsAsUser(flags, userId);
