@@ -18,7 +18,7 @@ package com.android.server.wm;
 import static android.view.Display.DEFAULT_DISPLAY;
 
 import static com.android.server.wm.CarDisplayCompatConfig.ANY_PACKAGE;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.NO_SCALE;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.NO_SCALE;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 
 import static com.google.common.truth.Truth.assertThat;

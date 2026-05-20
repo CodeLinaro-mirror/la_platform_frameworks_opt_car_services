@@ -79,7 +79,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
     @Mock
     private PackageManager mMockPackageManager;
     @Mock
-    private ActivityInterceptorInfoWrapper mMockInfo;
+    private ActivityInterceptorCallback.ActivityInterceptorInfo mMockInfo;
     @Mock
     private DisplayManager mDisplayManager;
     @Mock
@@ -139,7 +139,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(NO_LAUNCH_REDIRECT_CONTAINER,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -149,7 +149,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
     public void launchOnPhysicalPrivateDisplay_invalidDisplay_returnsNull() {
         mMockInfo = createMockActivityInterceptorInfo(INVALID_DISPLAY, ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -160,7 +160,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE,
                 DENYLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -171,7 +171,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE,
                 DENYLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -185,7 +185,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         // Pass in an invalid root task name
         mMockInfo = createMockActivityInterceptorInfo(testRootTaskName2, ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -197,7 +197,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mTaskStackRepository.onRootTaskAppeared(testRootTaskName, mRootTaskToken);
         mMockInfo = createMockActivityInterceptorInfo(testRootTaskName, DENYLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -209,7 +209,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mTaskStackRepository.onRootTaskAppeared(testRootTaskName, mRootTaskToken);
         mMockInfo = createMockActivityInterceptorInfo(testRootTaskName, ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityInterceptResultNotNull(result, testRootTaskName);
@@ -220,7 +220,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityInterceptResultNotNull(result, UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE);
@@ -231,7 +231,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityInterceptResultNotNull(result, UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE);
@@ -243,7 +243,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -255,7 +255,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertThat(result).isNull();
@@ -267,7 +267,7 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityInterceptResultNotNull(result, UNIQUE_DISPLAY_ID_PHYSICAL_PRIVATE);
@@ -279,23 +279,23 @@ public class CarLaunchRedirectActivityInterceptorTest {
         mMockInfo = createMockActivityInterceptorInfo(UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE,
                 ALLOWLISTED_ACTIVITY);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptorCallback.ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         assertActivityInterceptResultNotNull(result, UNIQUE_DISPLAY_ID_VIRTUAL_PRIVATE);
     }
 
-    private void assertActivityInterceptResultNotNull(ActivityInterceptResultWrapper result,
+    private void assertActivityInterceptResultNotNull(
+            ActivityInterceptorCallback.ActivityInterceptResult result,
             String expectedContainerName) {
         assertThat(result).isNotNull();
-        assertThat(result.getInterceptResult()).isNotNull();
-        assertThat(result.getInterceptResult().getIntent()).isNotNull();
-        assertThat(result.getInterceptResult().getIntent().getComponent()).isEqualTo(
+        assertThat(result.getIntent()).isNotNull();
+        assertThat(result.getIntent().getComponent()).isEqualTo(
                 mRouterActivity);
-        Intent launchIntent = (Intent) result.getInterceptResult().getIntent()
+        Intent launchIntent = (Intent) result.getIntent()
                 .getExtra(LAUNCH_ACTIVITY);
         assertThat(launchIntent).isNotNull();
-        String actualContainer = result.getInterceptResult().getIntent().getExtras()
+        String actualContainer = result.getIntent().getExtras()
                 .getString(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH);
         assertThat(actualContainer).isEqualTo(expectedContainerName);
     }
@@ -317,7 +317,8 @@ public class CarLaunchRedirectActivityInterceptorTest {
                 .thenReturn(permissionValue);
     }
 
-    private ActivityInterceptorInfoWrapper createMockActivityInterceptorInfo(String containerName,
+    private ActivityInterceptorCallback.ActivityInterceptorInfo createMockActivityInterceptorInfo(
+            String containerName,
             String allowlistedActivity) {
         Intent intent = getActivityLaunchOnContainer(containerName, allowlistedActivity);
         when(mMockInfo.getIntent()).thenReturn(intent);

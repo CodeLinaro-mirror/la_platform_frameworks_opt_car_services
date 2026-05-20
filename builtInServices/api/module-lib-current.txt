@@ -18,9 +18,11 @@ package com.android.internal.car {
     method @Nullable public android.os.UserHandle createUserEvenWhenDisallowed(@Nullable String, @NonNull String, int);
     method @Nullable public java.io.File dumpServiceStacks();
     method public int fetchAidlVhalPid();
+    method @Nullable public com.android.server.wm.CarDisplayCompatScaleProviderUpdatable getDisplayCompatScaleProvider();
     method public int getMainDisplayAssignedToUser(int);
     method public int getOwnerUserIdForDisplay(int);
     method public int getProcessGroup(int);
+    method @Nullable public com.android.server.wm.CarServiceHelperTaskStackRepository getTaskStackRepository();
     method public int getUserAssignedToDisplay(int);
     method public boolean isPublicOverlayDisplay(int);
     method public boolean isPublicVirtualDisplay(int);
@@ -34,7 +36,6 @@ package com.android.internal.car {
 
   public interface CarServiceHelperServiceUpdatable {
     method public void dump(@NonNull java.io.PrintWriter, @Nullable String[]);
-    method public com.android.server.wm.CarActivityInterceptorUpdatable getCarActivityInterceptorUpdatable();
     method public com.android.server.wm.CarDisplayCompatScaleProviderUpdatable getCarDisplayCompatScaleProviderUpdatable();
     method public com.android.server.wm.CarLaunchParamsModifierUpdatable getCarLaunchParamsModifierUpdatable();
     method public void notifyFocusChanged(int, int);
@@ -47,20 +48,6 @@ package com.android.internal.car {
 }
 
 package com.android.server.wm {
-
-  public final class ActivityInterceptResultWrapper {
-    method public static com.android.server.wm.ActivityInterceptResultWrapper create(android.content.Intent, android.app.ActivityOptions);
-  }
-
-  public final class ActivityInterceptorInfoWrapper {
-    method @NonNull public android.content.pm.ActivityInfo getActivityInfo();
-    method public String getCallingPackage();
-    method public int getCallingPid();
-    method public int getCallingUid();
-    method @Nullable public com.android.server.wm.ActivityOptionsWrapper getCheckedOptions();
-    method @NonNull public android.content.Intent getIntent();
-    method public int getUserId();
-  }
 
   public final class ActivityOptionsWrapper {
     method public static com.android.server.wm.ActivityOptionsWrapper create(android.app.ActivityOptions);
@@ -98,28 +85,17 @@ package com.android.server.wm {
     method public boolean supportsMultiDisplay();
   }
 
-  public interface CarActivityInterceptorInterface {
-    method public int getMainDisplayAssignedToUser(int);
-    method public int getUserAssignedToDisplay(int);
-  }
-
-  public interface CarActivityInterceptorUpdatable {
-    method @Nullable public com.android.server.wm.ActivityInterceptResultWrapper onInterceptActivityLaunch(@NonNull com.android.server.wm.ActivityInterceptorInfoWrapper);
-  }
-
-  public interface CarDisplayCompatHelperInterface {
-    method public float getCompatModeScalingFactor(@NonNull String, @NonNull android.os.UserHandle);
-    method @NonNull public android.util.Pair<Integer, Integer> getCurrentAndTargetUserIds();
-    method @NonNull public java.util.List<android.content.pm.ApplicationInfo> getInstalledApplicationsAsUser(@NonNull android.content.pm.PackageManager.ApplicationInfoFlags, int);
-    method public int getMainDisplayAssignedToUser(int);
-    method @Nullable public android.content.pm.PackageInfo getPackageInfoAsUser(@NonNull String, @NonNull android.content.pm.PackageManager.PackageInfoFlags, int) throws android.content.pm.PackageManager.NameNotFoundException;
-    method @Nullable public String getStringForUser(android.content.ContentResolver, String, int);
-    method public boolean putStringForUser(android.content.ContentResolver, String, String, int);
+  public final class CarActivityRoutingHelper {
+    ctor public CarActivityRoutingHelper(@NonNull android.content.Context);
+    method public boolean canRouteTheActivity(android.content.ComponentName, int);
+    method public int getLogicalDisplayId(String);
   }
 
   public interface CarDisplayCompatScaleProviderUpdatable {
-    method @Nullable public android.content.res.CompatScaleWrapper getCompatScale(@NonNull String, int);
+    method @Nullable public android.content.res.CompatScaleWrapper getCompatScaleForUser(@NonNull String, int);
+    method public float getDensityScaleFactor(@NonNull String, int, int);
     method public boolean requiresDisplayCompat(@NonNull String, int);
+    method public void setDensityScaleFactor(@NonNull String, int, int, float);
   }
 
   public interface CarLaunchParamsModifierInterface {
@@ -140,6 +116,15 @@ package com.android.server.wm {
     method public void handleUserVisibilityChanged(int, boolean);
   }
 
+  public final class CarServiceHelperTaskStackRepository {
+    ctor public CarServiceHelperTaskStackRepository();
+    method public android.os.IBinder getLaunchRootTaskToken(String);
+    method public String getRootTaskName(android.os.IBinder);
+    method public void onRootTaskAppeared(String, android.os.IBinder);
+    method public void onRootTaskCreated(String, android.os.IBinder);
+    method public void onRootTaskVanished(String);
+  }
+
   public final class LaunchParamsWrapper {
     method public android.graphics.Rect getBounds();
     method public com.android.server.wm.TaskWrapper getPreferredRootTask();
@@ -155,11 +140,6 @@ package com.android.server.wm {
     field public static int RESULT_CONTINUE;
     field public static int RESULT_DONE;
     field public static int RESULT_SKIP;
-  }
-
-  public final class MediaTemplateActivityInterceptorForSuspension implements com.android.server.wm.CarActivityInterceptorUpdatable {
-    ctor public MediaTemplateActivityInterceptorForSuspension();
-    method @Nullable public com.android.server.wm.ActivityInterceptResultWrapper onInterceptActivityLaunch(com.android.server.wm.ActivityInterceptorInfoWrapper);
   }
 
   public final class RequestWrapper {

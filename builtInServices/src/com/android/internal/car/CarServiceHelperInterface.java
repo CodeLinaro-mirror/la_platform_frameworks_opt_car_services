@@ -21,6 +21,9 @@ import android.annotation.SystemApi;
 import android.annotation.UserIdInt;
 import android.os.UserHandle;
 
+import com.android.server.wm.CarDisplayCompatScaleProviderUpdatable;
+import com.android.server.wm.CarServiceHelperTaskStackRepository;
+
 import java.io.File;
 
 /**
@@ -97,4 +100,16 @@ public interface CarServiceHelperInterface {
      * On error, returns {@link com.android.car.internal.common.CommonConstants#INVALID_PID}.
      */
     int fetchAidlVhalPid();
+
+    /**
+     * Gets the task stack repository.
+     */
+    @Nullable
+    CarServiceHelperTaskStackRepository getTaskStackRepository();
+
+    /**
+     * Gets the display compat scale provider.
+     */
+    @Nullable
+    CarDisplayCompatScaleProviderUpdatable getDisplayCompatScaleProvider();
 }

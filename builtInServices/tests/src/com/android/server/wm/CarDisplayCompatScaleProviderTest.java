@@ -27,14 +27,16 @@ import static android.content.pm.PackageManager.SIGNATURE_NO_MATCH;
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.INVALID_DISPLAY;
 
+import android.app.ActivityTaskManager;
+import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 import static com.android.server.wm.CarDisplayCompatConfig.ANY_PACKAGE;
 import static com.android.server.wm.CarDisplayCompatConfig.DEFAULT_SCALE;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.DATA_SCHEME_PACKAGE;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.DISPLAYCOMPAT_SETTINGS_SECURE_KEY;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.FEATURE_CAR_DISPLAY_COMPATIBILITY;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.NO_SCALE;
-import static com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl.PLATFORM_PACKAGE_NAME;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.DATA_SCHEME_PACKAGE;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.DISPLAYCOMPAT_SETTINGS_SECURE_KEY;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.FEATURE_CAR_DISPLAY_COMPATIBILITY;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.NO_SCALE;
+import static com.android.server.wm.CarDisplayCompatScaleProvider.PLATFORM_PACKAGE_NAME;
 
 import static com.google.common.truth.Truth.assertThat;
 
@@ -65,9 +67,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.UserHandle;
-import android.platform.test.annotations.RequiresFlagsEnabled;
-import android.platform.test.flag.junit.CheckFlagsRule;
-import android.platform.test.flag.junit.DeviceFlagsValueProvider;
+import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.provider.Settings;
 import android.util.SparseIntArray;
 
@@ -92,18 +93,17 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
-@RequiresFlagsEnabled({FLAG_DISPLAY_COMPATIBILITY,
-        FLAG_DISPLAY_COMPATIBILITY_V2})
+
+@EnableFlags({FLAG_DISPLAY_COMPATIBILITY, FLAG_DISPLAY_COMPATIBILITY_V2})
 @RunWith(AndroidJUnit4.class)
-public class CarDisplayCompatScaleProviderUpdatableTest {
+public class CarDisplayCompatScaleProviderTest {
 
     private static final int CURRENT_USER = 100;
     private static final int ANOTHER_USER = 120;
 
     @Rule
-    public final CheckFlagsRule checkFlagsRule = DeviceFlagsValueProvider.createCheckFlagsRule();
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
-    private CarDisplayCompatScaleProviderUpdatableImpl mImpl;
     private CarDisplayCompatConfig mConfig;
     private SparseIntArray mPackageToDisplayIdMap;
     private MockitoSession mMockingSession;
@@ -119,13 +119,13 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
     @Mock
     private ApplicationInfo mApplicationInfo2;
     @Mock
-    private CarDisplayCompatHelperInterface mInterface;
+    private CarDisplayCompatHelper mInterface;
     @Mock
     private ContentResolver mContentResolver;
     @Mock
     private Looper mMainLooper;
     @Mock
-    private ActivityInterceptorInfoWrapper mInfo;
+    private ActivityInterceptorCallback.ActivityInterceptorInfo mInfo;
     @Mock
     private ActivityOptionsWrapper mOptionsWrapper;
 
@@ -133,8 +133,10 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
     public void setUp() throws XmlPullParserException, IOException, SecurityException {
         mMockingSession = mockitoSession()
                 .initMocks(this)
+                .mockStatic(ActivityTaskManager.class)
                 .strictness(Strictness.LENIENT)
                 .startMocking();
+        ExtendedMockito.when(ActivityTaskManager.getService()).thenReturn(null);
         when(mContext.getPackageManager()).thenReturn(mPackageManager);
         when(mPackageManager.hasSystemFeature(eq(FEATURE_CAR_DISPLAY_COMPATIBILITY)))
                 .thenReturn(true);
@@ -150,20 +152,11 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         }
         mPackageToDisplayIdMap = new SparseIntArray();
 
-        mImpl = new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, mConfig,
-                mPackageToDisplayIdMap) {
-            @NonNull
-            @Override
-            InputStream openReadConfigFile() {
-                return new ByteArrayInputStream(emptyConfig.getBytes());
-            }
-        };
-        mImpl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
+
     }
 
     @After
     public void tearDown() {
-        // If the exception is thrown during the MockingSession setUp, mMockingSession can be null.
         if (mMockingSession != null) {
             mMockingSession.finishMocking();
         }
@@ -171,28 +164,31 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void noApplicationInfo_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         when(mPackageManager.getApplicationInfoAsUser(eq("package1"),
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(null);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void hasMetaDataDisplayCompat_requiredFalse_returnsFalse()
             throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         mApplicationInfo.metaData = new Bundle();
         mApplicationInfo.metaData.putBoolean(FEATURE_CAR_DISPLAY_COMPATIBILITY, false);
         when(mPackageManager.getApplicationInfoAsUser(eq("package1"),
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(mApplicationInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void hasMetaData_notDisplayCompat_returnsTrue()
             throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -206,11 +202,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mPackageManager.checkSignatures(eq(PLATFORM_PACKAGE_NAME), eq("package1")))
                 .thenReturn(SIGNATURE_NO_MATCH);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
     }
 
     @Test
     public void hasMetaDataDisplayCompat_requiredTrue_returnsTrue() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -224,11 +221,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mPackageManager.checkSignatures(eq(PLATFORM_PACKAGE_NAME), eq("package1")))
                 .thenReturn(SIGNATURE_NO_MATCH);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
     }
 
     @Test
     public void hasFeatureAutomotive_requiredTrue_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         FeatureInfo[] features = new FeatureInfo[1];
         features[0] = new FeatureInfo();
         features[0].name = FEATURE_AUTOMOTIVE;
@@ -237,11 +235,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getPackageInfoAsUser(eq("package1"), any(PackageInfoFlags.class),
                 any(int.class))).thenReturn(mPackageInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void hasFeatureAutomotive_requiredFalse_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         FeatureInfo[] features = new FeatureInfo[1];
         features[0] = new FeatureInfo();
         features[0].name = FEATURE_AUTOMOTIVE;
@@ -249,20 +248,22 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getPackageInfoAsUser(eq("package1"), any(PackageInfoFlags.class),
                 any(int.class))).thenReturn(mPackageInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void hasNoActivities_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         mPackageInfo.activities = null;
         when(mInterface.getPackageInfoAsUser(eq("package1"), any(PackageInfoFlags.class),
                 any(int.class))).thenReturn(mPackageInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void isPrivileged_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -273,11 +274,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(mApplicationInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void isSystem_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -288,11 +290,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(mApplicationInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void hasPlatformSignature_returnsFalse() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -301,20 +304,21 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mPackageManager.checkSignatures(eq(PLATFORM_PACKAGE_NAME), eq("package1")))
                 .thenReturn(SIGNATURE_MATCH);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void requiresDisplayCompat_packageStateIsCached() throws NameNotFoundException {
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
-        // Verify the number of calls to PackageManager#getPackageInfo did not increase.
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
         verify(mInterface, times(1)).getPackageInfoAsUser(eq("package1"),
                 any(PackageInfoFlags.class), any(int.class));
     }
 
     @Test
     public void requiresDisplayCompat_scalesForCurrentDisplay() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -340,21 +344,22 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         mApplicationInfo.uid = appUid;
         mPackageToDisplayIdMap.put(appUid, DEFAULT_DISPLAY);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(ArrayUtils.contains(mImpl.getCompatScale("package1", CURRENT_USER)
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(ArrayUtils.contains(impl.getCompatScaleForUser("package1", CURRENT_USER)
                 .getOverrideDensityDisplayIds(), DEFAULT_DISPLAY)).isTrue();
-        assertThat(ArrayUtils.contains(mImpl.getCompatScale("package1", CURRENT_USER)
+        assertThat(ArrayUtils.contains(impl.getCompatScaleForUser("package1", CURRENT_USER)
                 .getOverrideDensityDisplayIds(), displayId2)).isFalse();
 
         mPackageToDisplayIdMap.put(appUid, displayId2);
-        assertThat(ArrayUtils.contains(mImpl.getCompatScale("package1", CURRENT_USER)
+        assertThat(ArrayUtils.contains(impl.getCompatScaleForUser("package1", CURRENT_USER)
                 .getOverrideDensityDisplayIds(), displayId2)).isTrue();
-        assertThat(ArrayUtils.contains(mImpl.getCompatScale("package1", CURRENT_USER)
+        assertThat(ArrayUtils.contains(impl.getCompatScaleForUser("package1", CURRENT_USER)
                 .getOverrideDensityDisplayIds(), DEFAULT_DISPLAY)).isFalse();
     }
 
     @Test
     public void matchDisplay_scalesPackage() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -371,13 +376,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                         UserHandle.ALL.getIdentifier());
         mConfig.setScaleFactor(key, 0.5f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
     }
 
     @Test
     public void matchDisplayPackage_scalesPackage() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -394,14 +400,15 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                         UserHandle.ALL.getIdentifier());
         mConfig.setScaleFactor(key, 0.5f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
-        assertThat(mImpl.getCompatScale("package2", CURRENT_USER)).isNull();
+        assertThat(impl.getCompatScaleForUser("package2", CURRENT_USER)).isNull();
     }
 
     @Test
     public void matchDisplayUser_scalesPackage() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -418,17 +425,18 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, ANY_PACKAGE, CURRENT_USER);
         mConfig.setScaleFactor(key, 0.5f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
-        assertThat(mImpl.getCompatScale("package1", ANOTHER_USER)).isNull();
-        assertThat(mImpl.requiresDisplayCompat("package1", ANOTHER_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", ANOTHER_USER).getDensityScaleFactor())
+        assertThat(impl.getCompatScaleForUser("package1", ANOTHER_USER)).isNull();
+        assertThat(impl.requiresDisplayCompat("package1", ANOTHER_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", ANOTHER_USER).getDensityScaleFactor())
                         .isEqualTo(1f);
     }
 
     @Test
     public void matchDisplayPackageUser_scalesPackage() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -440,7 +448,7 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(mApplicationInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
 
         when(mInterface.getPackageInfoAsUser(eq("package2"), any(PackageInfoFlags.class),
                 any(int.class))).thenReturn(mPackageInfo);
@@ -450,21 +458,22 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 any(ApplicationInfoFlags.class), any(UserHandle.class)))
                 .thenReturn(mApplicationInfo);
 
-        assertThat(mImpl.requiresDisplayCompat("package2", 11)).isTrue();
+        assertThat(impl.requiresDisplayCompat("package2", 11)).isTrue();
 
         CarDisplayCompatConfig.Key key =
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, "package1", CURRENT_USER);
         mConfig.setScaleFactor(key, 0.5f);
 
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
-        assertThat(mImpl.getCompatScale("package1", ANOTHER_USER)).isNull();
-        assertThat(mImpl.getCompatScale("package2", CURRENT_USER)).isNull();
+        assertThat(impl.getCompatScaleForUser("package1", ANOTHER_USER)).isNull();
+        assertThat(impl.getCompatScaleForUser("package2", CURRENT_USER)).isNull();
     }
 
     @Test
     public void displayUserPackage_hasHigherPriority_thanDisplayUser()
             throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -484,13 +493,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         mConfig.setScaleFactor(key, 0.5f);
         mConfig.setScaleFactor(key1, 0.6f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
     }
 
     @Test
     public void displayUser_hasHigherPriority_thanDisplayPackage() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -510,13 +520,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         mConfig.setScaleFactor(key, 0.5f);
         mConfig.setScaleFactor(key1, 0.6f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
     }
 
     @Test
     public void displayPackage_hasHigherPriority_thanDisplay() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -538,19 +549,20 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         mConfig.setScaleFactor(key, 0.5f);
         mConfig.setScaleFactor(key1, 0.6f);
 
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
-        assertThat(mImpl.getCompatScale("package1", CURRENT_USER).getDensityScaleFactor())
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        assertThat(impl.getCompatScaleForUser("package1", CURRENT_USER).getDensityScaleFactor())
                 .isEqualTo(0.5f);
     }
 
     @Test
     public void updatingSettings_updatesConfig() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String userConfigXml = "<config><scale display=\"0\">0.5</scale></config>";
         when(mInterface.getStringForUser(any(ContentResolver.class), any(String.class),
                 eq(UserHandle.SYSTEM.getIdentifier()))).thenReturn(userConfigXml);
 
         Uri keyUri = Settings.Secure.getUriFor(DISPLAYCOMPAT_SETTINGS_SECURE_KEY);
-        mImpl.mSettingsContentObserver.onChange(false, Collections.singletonList(keyUri),
+        impl.mSettingsContentObserver.onChange(false, Collections.singletonList(keyUri),
                 NOTIFY_INSERT, UserHandle.SYSTEM);
 
         CarDisplayCompatConfig.Key key =
@@ -561,7 +573,8 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void packageOptOut_withoutScaling() {
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
         CarDisplayCompatConfig.Key key =
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, "package1",
                         UserHandle.ALL.getIdentifier());
@@ -571,7 +584,8 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void packageAdded_updatesConfig() throws NameNotFoundException {
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
 
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
@@ -587,13 +601,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         Intent i = new Intent(Intent.ACTION_PACKAGE_ADDED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
         i.putExtra(Intent.EXTRA_UID, UserHandle.getUid(CURRENT_USER, 12345));
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
     }
 
     @Test
     public void packageChanged_updatesConfig() throws NameNotFoundException {
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
 
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
@@ -609,13 +624,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         Intent i = new Intent(Intent.ACTION_PACKAGE_CHANGED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
         i.putExtra(Intent.EXTRA_UID, UserHandle.getUid(CURRENT_USER, 12345));
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
     }
 
     @Test
     public void packageReplaced_updatesConfig() throws NameNotFoundException {
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
 
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
@@ -631,12 +647,13 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         Intent i = new Intent(Intent.ACTION_PACKAGE_REPLACED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
         i.putExtra(Intent.EXTRA_UID, UserHandle.getUid(CURRENT_USER, 12345));
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
     }
 
     @Test
     public void packageRemoved_updatesConfig() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         ActivityInfo[] activities = new ActivityInfo[1];
         activities[0] = new ActivityInfo();
         mPackageInfo.activities = activities;
@@ -656,18 +673,18 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         Intent i = new Intent(Intent.ACTION_PACKAGE_REMOVED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
         i.putExtra(Intent.EXTRA_UID, UserHandle.getUid(CURRENT_USER, 12345));
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
-        assertThat(mImpl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
     @Test
     public void packageAdded_userNull_doesNotUpdateConfig() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         Intent i = new Intent(Intent.ACTION_PACKAGE_ADDED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
-        // do not set EXTRA_UID to simulate user null
 
         clearInvocations(mInterface);
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
 
         verify(mInterface, never()).putStringForUser(any(ContentResolver.class), anyString(),
                 anyString(), anyInt());
@@ -675,12 +692,12 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void packageRemoved_userNull_doesNotUpdateConfig() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         Intent i = new Intent(Intent.ACTION_PACKAGE_REMOVED);
         i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
-        // do not set EXTRA_UID to simulate user null
 
         clearInvocations(mInterface);
-        mImpl.mPackageChangeReceiver.onReceive(mContext, i);
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
 
         verify(mInterface, never()).putStringForUser(any(ContentResolver.class), anyString(),
                 anyString(), anyInt());
@@ -707,17 +724,9 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getInstalledApplicationsAsUser(any(ApplicationInfoFlags.class), anyInt()))
                 .thenReturn(installedApplications);
 
-        mImpl = new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, mConfig,
-                mPackageToDisplayIdMap) {
-            @NonNull
-            @Override
-            InputStream openReadConfigFile() {
-                String configWithDisplayValue = "<config><scale display=\"0\">0.7</scale></config>";
-                return new ByteArrayInputStream(configWithDisplayValue.getBytes());
-            }
-        };
-        mImpl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
-        CompatScaleWrapper result = mImpl.getCompatScale(pkg1Name, CURRENT_USER);
+        CarDisplayCompatScaleProvider impl = createScaleProvider(
+                "<config><scale display=\"0\">0.7</scale></config>");
+        CompatScaleWrapper result = impl.getCompatScaleForUser(pkg1Name, CURRENT_USER);
 
         assertThat(result.getDensityScaleFactor()).isEqualTo(0.7f);
     }
@@ -743,18 +752,10 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getInstalledApplicationsAsUser(any(ApplicationInfoFlags.class), anyInt()))
                 .thenReturn(installedApplications);
 
-        mImpl = new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, mConfig,
-                mPackageToDisplayIdMap) {
-            @NonNull
-            @Override
-            InputStream openReadConfigFile() {
-                String configWithDisplayValue = "<config><scale display=\"0\">0.7</scale></config>";
-                return new ByteArrayInputStream(configWithDisplayValue.getBytes());
-            }
-        };
-        mImpl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
-        mImpl.requiresDisplayCompat(pkg1Name, CURRENT_USER);
-        CompatScaleWrapper result = mImpl.getCompatScale(pkg1Name, CURRENT_USER);
+        CarDisplayCompatScaleProvider impl = createScaleProvider(
+                "<config><scale display=\"0\">0.7</scale></config>");
+        impl.requiresDisplayCompat(pkg1Name, CURRENT_USER);
+        CompatScaleWrapper result = impl.getCompatScaleForUser(pkg1Name, CURRENT_USER);
 
         assertThat(result).isNull();
     }
@@ -793,24 +794,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getInstalledApplicationsAsUser(any(ApplicationInfoFlags.class), anyInt()))
                 .thenReturn(installedApplications);
 
-        mImpl = new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, mConfig,
-                mPackageToDisplayIdMap) {
-            @NonNull
-            @Override
-            InputStream openReadConfigFile() {
-                String configWithDisplayValue =
-                        "<config>"
-                                + "<scale display=\"0\" userId=\"" + CURRENT_USER
-                                + "\" packageName=\"" + pkg1Name + "\">" + pkg1ScaleInFile
-                                + "</scale>"
-                                + "<scale display=\"0\">" + displayDefaultScaleInFile + "</scale>"
-                                + "</config>";
-                return new ByteArrayInputStream(configWithDisplayValue.getBytes());
-            }
-        };
-        mImpl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
-        CompatScaleWrapper resultPkg1 = mImpl.getCompatScale(pkg1Name, CURRENT_USER);
-        CompatScaleWrapper resultPkg2 = mImpl.getCompatScale(pkg2Name, CURRENT_USER);
+        CarDisplayCompatScaleProvider impl = createScaleProvider("<config>"
+                + "<scale display=\"0\" userId=\"" + CURRENT_USER
+                + "\" packageName=\"" + pkg1Name + "\">" + pkg1ScaleInFile
+                + "</scale>"
+                + "<scale display=\"0\">" + displayDefaultScaleInFile + "</scale>"
+                + "</config>");
+        CompatScaleWrapper resultPkg1 = impl.getCompatScaleForUser(pkg1Name, CURRENT_USER);
+        CompatScaleWrapper resultPkg2 = impl.getCompatScaleForUser(pkg2Name, CURRENT_USER);
 
         assertThat(resultPkg1.getDensityScaleFactor()).isEqualTo(pkg1ScaleInFile);
         assertThat(resultPkg2.getDensityScaleFactor()).isEqualTo(displayDefaultScaleInFile);
@@ -818,6 +809,7 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void onInterceptActivityLaunch_newDisplayId_isAddedToMap() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         int displayId = 20;
         int appUid = 12345;
         ActivityInfo activityInfo = new ActivityInfo();
@@ -826,10 +818,9 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         ActivityOptions activityOptions = ActivityOptions.makeBasic();
         activityOptions.setLaunchDisplayId(displayId);
         when(mInfo.getActivityInfo()).thenReturn(activityInfo);
-        when(mInfo.getCheckedOptions()).thenReturn(mOptionsWrapper);
-        when(mOptionsWrapper.getOptions()).thenReturn(activityOptions);
+        when(mInfo.getCheckedOptions()).thenReturn(activityOptions);
 
-        mImpl.onInterceptActivityLaunch(mInfo);
+        impl.onInterceptActivityLaunch(mInfo);
 
         assertThat(mPackageToDisplayIdMap.get(appUid)).isEqualTo(displayId);
     }
@@ -840,7 +831,6 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         float userScale = 0.5f;
         CarDisplayCompatConfig config1 = new CarDisplayCompatConfig();
         CarDisplayCompatConfig config2 = new CarDisplayCompatConfig();
-        // settings secure store setup
         AtomicReference<String> systemUserSettingsStore = new AtomicReference<>();
         AtomicReference<String> currentUserSettingsStore = new AtomicReference<>();
         when(mInterface.putStringForUser(any(ContentResolver.class),
@@ -869,17 +859,10 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
                 .thenAnswer(invocation -> currentUserSettingsStore.get());
 
 
-        CarDisplayCompatScaleProviderUpdatableImpl instance1 =
-                new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, config1,
-                        new SparseIntArray());
-        instance1.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
+        CarDisplayCompatScaleProvider instance1 = createScaleProvider(config1);
         instance1.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, userScale);
         assertThat(systemUserSettingsStore.get()).contains(String.valueOf(userScale));
-        // reboot creates a new copy of the instance
-        CarDisplayCompatScaleProviderUpdatableImpl instance2 =
-                new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, config2,
-                        new SparseIntArray());
-        instance2.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
+        CarDisplayCompatScaleProvider instance2 = createScaleProvider(config2);
 
         assertThat(instance2.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY))
                 .isEqualTo(userScale);
@@ -887,15 +870,17 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void testOnInterceptActivityLaunch_nullActivityInfo_doesNotAddToMap() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         when(mInfo.getActivityInfo()).thenReturn(null);
 
-        mImpl.onInterceptActivityLaunch(mInfo);
+        impl.onInterceptActivityLaunch(mInfo);
 
         assertThat(mPackageToDisplayIdMap.size()).isEqualTo(0);
     }
 
     @Test
     public void testOnInterceptActivityLaunch_invalidDisplayId_defaultDisplayIdAddedToMap() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         int appUid = 12345;
         ActivityInfo activityInfo = new ActivityInfo();
         activityInfo.applicationInfo = new ApplicationInfo();
@@ -903,10 +888,9 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         ActivityOptions activityOptions = ActivityOptions.makeBasic();
         activityOptions.setLaunchDisplayId(INVALID_DISPLAY);
         when(mInfo.getActivityInfo()).thenReturn(activityInfo);
-        when(mInfo.getCheckedOptions()).thenReturn(mOptionsWrapper);
-        when(mOptionsWrapper.getOptions()).thenReturn(activityOptions);
+        when(mInfo.getCheckedOptions()).thenReturn(activityOptions);
 
-        mImpl.onInterceptActivityLaunch(mInfo);
+        impl.onInterceptActivityLaunch(mInfo);
 
         assertThat(mPackageToDisplayIdMap.get(appUid, /* valueIfKeyNotFound= */ INVALID_DISPLAY))
                 .isEqualTo(DEFAULT_DISPLAY);
@@ -914,28 +898,31 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void getDensityScaleFactor_returnsSetValue() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float expectedScale = 0.85f;
         mConfig.setScaleFactor(
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, packageName, CURRENT_USER),
                 expectedScale);
 
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(expectedScale);
     }
 
     @Test
     public void getDensityScaleFactor_noConfig_returnsDefaultScale() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package.noconfig";
 
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(DEFAULT_SCALE);
     }
 
     @Test
     public void getDensityScaleFactor_compatModeEnabled_returnsDefaultScale() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         mConfig.setScaleFactor(
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, packageName, CURRENT_USER),
@@ -943,19 +930,20 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getCompatModeScalingFactor(eq(packageName), any(UserHandle.class)))
                 .thenReturn(0.9f);
 
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(DEFAULT_SCALE);
     }
 
     @Test
     public void getDensityScaleFactor_differentUser_returnsDefaultScale() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         mConfig.setScaleFactor(
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, packageName, CURRENT_USER),
                 0.85f);
 
-        float scaleForAnotherUser = mImpl.getDensityScaleFactor(packageName, ANOTHER_USER,
+        float scaleForAnotherUser = impl.getDensityScaleFactor(packageName, ANOTHER_USER,
                 DEFAULT_DISPLAY);
 
         assertThat(scaleForAnotherUser).isEqualTo(DEFAULT_SCALE);
@@ -963,55 +951,59 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void getDensityScaleFactor_differentDisplay_returnsDefaultScale() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         int display2 = 2;
         mConfig.setScaleFactor(
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, packageName, CURRENT_USER),
                 0.85f);
 
-        float scaleForDisplay2 = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, display2);
+        float scaleForDisplay2 = impl.getDensityScaleFactor(packageName, CURRENT_USER, display2);
 
         assertThat(scaleForDisplay2).isEqualTo(DEFAULT_SCALE);
     }
 
     @Test
     public void setDensityScaleFactor_setsNewValueCorrectly() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float newScale = 0.75f;
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, newScale);
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, newScale);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(newScale);
     }
 
     @Test
     public void setDensityScaleFactor_updatesExistingValue() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float initialScale = 0.8f;
         float updatedScale = 0.9f;
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, initialScale);
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, updatedScale);
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, initialScale);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, updatedScale);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(updatedScale);
     }
 
     @Test
     public void setDensityScaleFactor_valueIsScopedToUser() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float expectedScaleForCurrentUser = 0.85f;
         float expectedScaleForAnotherUser = 0.95f;
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
                 expectedScaleForCurrentUser);
-        mImpl.setDensityScaleFactor(packageName, ANOTHER_USER, DEFAULT_DISPLAY,
+        impl.setDensityScaleFactor(packageName, ANOTHER_USER, DEFAULT_DISPLAY,
                 expectedScaleForAnotherUser);
 
-        float actualScaleForCurrentUser = mImpl.getDensityScaleFactor(packageName, CURRENT_USER,
+        float actualScaleForCurrentUser = impl.getDensityScaleFactor(packageName, CURRENT_USER,
                 DEFAULT_DISPLAY);
-        float actualScaleForAnotherUser = mImpl.getDensityScaleFactor(packageName, ANOTHER_USER,
+        float actualScaleForAnotherUser = impl.getDensityScaleFactor(packageName, ANOTHER_USER,
                 DEFAULT_DISPLAY);
 
         assertThat(actualScaleForCurrentUser).isEqualTo(expectedScaleForCurrentUser);
@@ -1020,18 +1012,19 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void setDensityScaleFactor_valueIsScopedToDisplay() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         int display2 = 2;
         float expectedScaleForDefaultDisplay = 0.85f;
         float expectedScaleForDisplay2 = 0.95f;
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
                 expectedScaleForDefaultDisplay);
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, display2, expectedScaleForDisplay2);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, display2, expectedScaleForDisplay2);
 
-        float actualScaleForDefaultDisplay = mImpl.getDensityScaleFactor(packageName, CURRENT_USER,
+        float actualScaleForDefaultDisplay = impl.getDensityScaleFactor(packageName, CURRENT_USER,
                 DEFAULT_DISPLAY);
-        float actualScaleForDisplay2 = mImpl.getDensityScaleFactor(packageName, CURRENT_USER,
+        float actualScaleForDisplay2 = impl.getDensityScaleFactor(packageName, CURRENT_USER,
                 display2);
 
         assertThat(actualScaleForDefaultDisplay).isEqualTo(expectedScaleForDefaultDisplay);
@@ -1040,23 +1033,25 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void setDensityScaleFactor_setNoScale_getReturnsDefaultScale() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
-                0.85f); // set a value first
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, NO_SCALE);
-        float actualScale = mImpl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY,
+                0.85f);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, NO_SCALE);
+        float actualScale = impl.getDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY);
 
         assertThat(actualScale).isEqualTo(DEFAULT_SCALE);
     }
 
     @Test
     public void setDensityScaleFactor_updatesSettingsSecure_whenConfigChanges() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float newScale = 0.75f;
 
         clearInvocations(mInterface);
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, newScale);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, newScale);
 
         verify(mInterface).putStringForUser(eq(mContentResolver),
                 eq(DISPLAYCOMPAT_SETTINGS_SECURE_KEY), any(String.class),
@@ -1065,13 +1060,13 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void setDensityScaleFactor_forDifferentUser_writesToSystemUser() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float newScale = 0.75f;
 
         clearInvocations(mInterface);
-        mImpl.setDensityScaleFactor(packageName, ANOTHER_USER, DEFAULT_DISPLAY, newScale);
+        impl.setDensityScaleFactor(packageName, ANOTHER_USER, DEFAULT_DISPLAY, newScale);
 
-        // Should write to SYSTEM user even if setting for ANOTHER_USER
         verify(mInterface).putStringForUser(eq(mContentResolver),
                 eq(DISPLAYCOMPAT_SETTINGS_SECURE_KEY), any(String.class),
                 eq(UserHandle.SYSTEM.getIdentifier()));
@@ -1079,14 +1074,14 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
 
     @Test
     public void setDensityScaleFactor_doesNotUpdateSettingsSecure_whenConfigIsSame() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";
         float scale = 0.75f;
 
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, scale);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, scale);
         clearInvocations(mInterface);
-        mImpl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, scale);
+        impl.setDensityScaleFactor(packageName, CURRENT_USER, DEFAULT_DISPLAY, scale);
 
-        // Should NOT trigger a call to putStringForUser since the value is not updated
         verify(mInterface, never()).putStringForUser(any(), any(), any(), anyInt());
     }
 
@@ -1111,26 +1106,43 @@ public class CarDisplayCompatScaleProviderUpdatableTest {
         when(mInterface.getInstalledApplicationsAsUser(any(ApplicationInfoFlags.class), anyInt()))
                 .thenReturn(installedApplications);
 
-        mImpl = new CarDisplayCompatScaleProviderUpdatableImpl(mContext, mInterface, mConfig,
-                mPackageToDisplayIdMap) {
-            @NonNull
-            @Override
-            InputStream openReadConfigFile() {
-                String configWithDisplayValue = "<config><scale display=\"0\">0.7</scale></config>";
-                return new ByteArrayInputStream(configWithDisplayValue.getBytes());
-            }
-        };
-        mImpl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
-        mImpl.setDensityScaleFactor(pkg1Name, CURRENT_USER, DEFAULT_DISPLAY, userScale);
-        CompatScaleWrapper result = mImpl.getCompatScale(pkg1Name, CURRENT_USER);
+        CarDisplayCompatScaleProvider impl = createScaleProvider(
+                "<config><scale display=\"0\">0.7</scale></config>");
+        impl.setDensityScaleFactor(pkg1Name, CURRENT_USER, DEFAULT_DISPLAY, userScale);
+        CompatScaleWrapper result = impl.getCompatScaleForUser(pkg1Name, CURRENT_USER);
         assertThat(result).isNotNull();
         assertThat(result.getDensityScaleFactor()).isEqualTo(userScale);
 
-        // switching user to ANOTHER_USER
-        mImpl.handleCurrentUserSwitching(UserHandle.of(ANOTHER_USER));
-        result = mImpl.getCompatScale(pkg1Name, ANOTHER_USER);
+        impl.handleCurrentUserSwitching(UserHandle.of(ANOTHER_USER));
+        result = impl.getCompatScaleForUser(pkg1Name, ANOTHER_USER);
 
         assertThat(result).isNotNull();
         assertThat(result.getDensityScaleFactor()).isEqualTo(0.7f);
+    }
+
+    private CarDisplayCompatScaleProvider createScaleProvider() {
+        return createScaleProvider("<config></config>");
+    }
+
+    private CarDisplayCompatScaleProvider createScaleProvider(String configXml) {
+        CarDisplayCompatScaleProvider impl = new CarDisplayCompatScaleProvider(
+                mContext, mInterface, mConfig, mPackageToDisplayIdMap) {
+            @NonNull
+            @Override
+            InputStream openReadConfigFile() {
+                return new java.io.ByteArrayInputStream(configXml.getBytes());
+            }
+        };
+        impl.init();
+        impl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
+        return impl;
+    }
+
+    private CarDisplayCompatScaleProvider createScaleProvider(CarDisplayCompatConfig config) {
+        CarDisplayCompatScaleProvider impl = new CarDisplayCompatScaleProvider(
+                mContext, mInterface, config, new SparseIntArray());
+        impl.init();
+        impl.handleCurrentUserSwitching(UserHandle.of(CURRENT_USER));
+        return impl;
     }
 }

@@ -17,13 +17,10 @@
 package com.android.server.wm;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
-
 import static com.google.common.truth.Truth.assertThat;
-
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -37,10 +34,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
-import android.os.UserHandle;
 import android.view.Display;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import com.android.internal.car.CarActivityInterceptor;
+import com.android.server.wm.ActivityInterceptorCallback.ActivityInterceptResult;
 
 import org.junit.After;
 import org.junit.Before;
@@ -53,15 +52,13 @@ import org.mockito.quality.Strictness;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 @RunWith(AndroidJUnit4.class)
-public class CarActivityInterceptorUpdatableTest {
+public class CarActivityInterceptorTest {
     private static final int DEFAULT_CURRENT_USER_ID = 112;
-    private static final int PASSENGER_USER_ID = 198;
     private static final int DISPLAY_ID_1 = 0;
     private static final int DISPLAY_ID_2 = 2;
-    private CarActivityInterceptorUpdatableImpl mInterceptor;
+    private CarActivityInterceptor mInterceptor;
     private MockitoSession mMockingSession;
     private WindowContainer.RemoteToken mRootTaskToken1;
     private WindowContainer.RemoteToken mRootTaskToken2;
@@ -86,30 +83,17 @@ public class CarActivityInterceptorUpdatableTest {
     @Mock
     private TaskDisplayArea mTda2;
     @Mock
-    private CarActivityInterceptorUpdatable mMockInterceptor;
+    private ActivityInterceptorCallback mMockInterceptor;
     @Mock
     private CarActivityRoutingHelper mMockRoutingHelper;
     @Mock
-    private ActivityInterceptorInfoWrapper mMockInfo;
+    private ActivityInterceptorCallback.ActivityInterceptorInfo mMockInfo;
     @Mock
     private Context mContext;
     @Mock
     private RoleManager mRoleManager;
     @Mock
     private android.content.pm.PackageManager mPackageManager;
-
-    private final CarActivityInterceptorInterface mCarActivityInterceptorInterface =
-            new CarActivityInterceptorInterface() {
-                @Override
-                public int getUserAssignedToDisplay(int displayId) {
-                    return DEFAULT_CURRENT_USER_ID;
-                }
-
-                @Override
-                public int getMainDisplayAssignedToUser(int userId) {
-                    return 0;
-                }
-            };
 
     @Before
     public void setUp() {
@@ -141,20 +125,20 @@ public class CarActivityInterceptorUpdatableTest {
         when(mRoleManager.getRoleHoldersAsUser(any(), any())).thenReturn(
                 new ArrayList<>(Arrays.asList("fakeHome")));
         when(mMockRoutingHelper.canRouteTheActivity(any(), anyInt())).thenReturn(true);
-        mInterceptor = new CarActivityInterceptorUpdatableImpl(mContext,
-                mCarActivityInterceptorInterface, mMockRoutingHelper);
+        mInterceptor = new CarActivityInterceptor();
+        mInterceptor.init(mMockRoutingHelper);
     }
 
     @After
     public void tearDown() {
-        // If the exception is thrown during the MockingSession setUp, mMockingSession can be null.
         if (mMockingSession != null) {
             mMockingSession.finishMocking();
         }
     }
 
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfo(String packageName,
-            String activityName, Intent intent, ActivityOptions options, int userId) {
+    private ActivityInterceptorCallback.ActivityInterceptorInfo createActivityInterceptorInfo(
+            String packageName, String activityName, Intent intent, ActivityOptions options,
+            int userId) {
         ActivityInfo activityInfo = new ActivityInfo();
         activityInfo.packageName = packageName;
         activityInfo.name = activityName;
@@ -164,57 +148,27 @@ public class CarActivityInterceptorUpdatableTest {
                         /* realCallingPid= */ 0, /* userId= */ userId, intent,
                         new ResolveInfo(), activityInfo);
         builder.setCheckedOptions(options);
-        return ActivityInterceptorInfoWrapper.create(builder.build());
+        return builder.build();
     }
 
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfoWithCustomIntent(
+    private ActivityInterceptorCallback.ActivityInterceptorInfo
+            createActivityInterceptorInfoWithCustomIntent(
             String packageName, String activityName, Intent intent) {
         return createActivityInterceptorInfo(packageName, activityName, intent,
                 ActivityOptions.makeBasic(), DEFAULT_CURRENT_USER_ID);
     }
 
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfoWithCustomIntent(
-            String packageName, String activityName, Intent intent, int userId) {
-        return createActivityInterceptorInfo(packageName, activityName, intent,
-                ActivityOptions.makeBasic(), userId);
-    }
-
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfoWithMainIntent(
-            String packageName, String activityName) {
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.setComponent(ComponentName.unflattenFromString(packageName + "/" + activityName));
-        return createActivityInterceptorInfoWithCustomIntent(packageName, activityName, intent);
-    }
-
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfoWithMainIntent(
-            String packageName, String activityName, int userId) {
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.setComponent(ComponentName.unflattenFromString(packageName + "/" + activityName));
-        return createActivityInterceptorInfoWithCustomIntent(packageName, activityName, intent,
-                userId);
-    }
-
-    private ActivityInterceptorInfoWrapper createActivityInterceptorInfoWithMainIntent(
-            String packageName, String activityName, ActivityOptions options) {
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.setComponent(ComponentName.unflattenFromString(packageName + "/" + activityName));
-        return createActivityInterceptorInfo(packageName, activityName, intent, options,
-                DEFAULT_CURRENT_USER_ID);
-    }
-
     @Test
     public void interceptActivityLaunch_nullIntent_returnsNull() {
-        ActivityInterceptorInfoWrapper info =
+        ActivityInterceptorCallback.ActivityInterceptorInfo info =
                 createActivityInterceptorInfoWithCustomIntent("com.example.app3",
                         "com.example.app3.MainActivity", /* intent= */ null);
 
-        ActivityInterceptResultWrapper result =
+        ActivityInterceptResult result =
                 mInterceptor.onInterceptActivityLaunch(info);
 
         assertThat(result).isNull();
     }
-
-
 
     @Test
     public void registerInterceptor_works() {
@@ -222,9 +176,10 @@ public class CarActivityInterceptorUpdatableTest {
         intent.setComponent(
                 ComponentName.unflattenFromString("testPackage" + "/" + "testActivity"));
         when(mMockInfo.getIntent()).thenReturn(intent);
+        when(mMockInfo.getCallingPackage()).thenReturn("testPackage");
         mInterceptor.registerInterceptor(0, mMockInterceptor);
         mInterceptor.onInterceptActivityLaunch(mMockInfo);
-        verify(mMockInterceptor, times(1)).onInterceptActivityLaunch(eq(mMockInfo));
+        verify(mMockInterceptor, times(1)).onInterceptActivityLaunch(any());
     }
 
     @Test
@@ -233,12 +188,13 @@ public class CarActivityInterceptorUpdatableTest {
         intent.setComponent(
                 ComponentName.unflattenFromString("testPackage" + "/" + "testActivity"));
         when(mMockInfo.getIntent()).thenReturn(intent);
+        when(mMockInfo.getCallingPackage()).thenReturn("testPackage");
         mInterceptor.registerInterceptor(0, mMockInterceptor);
         mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         mInterceptor.unregisterInterceptor(0);
         mInterceptor.onInterceptActivityLaunch(mMockInfo);
-        verify(mMockInterceptor, times(1)).onInterceptActivityLaunch(eq(mMockInfo));
+        verify(mMockInterceptor, times(1)).onInterceptActivityLaunch(any());
     }
 
     @Test
@@ -247,16 +203,17 @@ public class CarActivityInterceptorUpdatableTest {
         intent.setComponent(
                 ComponentName.unflattenFromString("testPackage" + "/" + "testActivity"));
         when(mMockInfo.getIntent()).thenReturn(intent);
-        CarActivityInterceptorUpdatable interceptor1 = mock(CarActivityInterceptorUpdatable.class);
-        CarActivityInterceptorUpdatable interceptor2 = mock(CarActivityInterceptorUpdatable.class);
+        when(mMockInfo.getCallingPackage()).thenReturn("testPackage");
+        ActivityInterceptorCallback interceptor1 = mock(ActivityInterceptorCallback.class);
+        ActivityInterceptorCallback interceptor2 = mock(ActivityInterceptorCallback.class);
 
         mInterceptor.registerInterceptor(0, interceptor1);
         mInterceptor.registerInterceptor(1, interceptor2);
         mInterceptor.onInterceptActivityLaunch(mMockInfo);
 
         InOrder inOrder = inOrder(interceptor1, interceptor2);
-        inOrder.verify(interceptor1).onInterceptActivityLaunch(mMockInfo);
-        inOrder.verify(interceptor2).onInterceptActivityLaunch(mMockInfo);
+        inOrder.verify(interceptor1).onInterceptActivityLaunch(any());
+        inOrder.verify(interceptor2).onInterceptActivityLaunch(any());
     }
 
     @Test

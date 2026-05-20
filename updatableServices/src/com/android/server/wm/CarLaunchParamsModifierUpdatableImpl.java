@@ -16,9 +16,6 @@
 
 package com.android.server.wm;
 
-import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH;
-import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_REDIRECT_ON_CONTAINER;
-
 import static com.android.server.wm.LaunchParamsWrapper.PHASE_DISPLAY;
 
 import android.annotation.NonNull;
@@ -68,6 +65,11 @@ public final class CarLaunchParamsModifierUpdatableImpl
         implements CarLaunchParamsModifierUpdatable {
     private static final String TAG = CarLaunchParamsModifierUpdatableImpl.class.getSimpleName();
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);
+    private static final String NAMESPACE_KEY = "android.car.systemui.caractivityinterceptor";
+    private static final String LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH =
+            NAMESPACE_KEY + ".launch_container_for_redirected_launch";
+    private static final String LAUNCH_REDIRECT_ON_CONTAINER =
+            NAMESPACE_KEY + ".launch_redirect_on_container";
     // Comes from android.os.UserHandle.USER_NULL.
     private static final int USER_NULL = -10000;
 
@@ -75,7 +77,7 @@ public final class CarLaunchParamsModifierUpdatableImpl
     private final RoleManager mRoleManager;
     private final CarLaunchParamsModifierInterface mBuiltin;
     @NonNull
-    private final CarDisplayCompatScaleProviderUpdatableImpl mDisplayCompatProvider;
+    private final CarDisplayCompatScaleProviderUpdatable mDisplayCompatProvider;
     private final CarServiceHelperTaskStackRepository mTaskStackRepository;
     private final Object mLock = new Object();
 
@@ -119,7 +121,7 @@ public final class CarLaunchParamsModifierUpdatableImpl
 
     public CarLaunchParamsModifierUpdatableImpl(@NonNull Context context,
             CarLaunchParamsModifierInterface builtin,
-            @NonNull CarDisplayCompatScaleProviderUpdatableImpl carDisplayCompatProvider,
+            @NonNull CarDisplayCompatScaleProviderUpdatable carDisplayCompatProvider,
             CarServiceHelperTaskStackRepository carServiceHelperTaskStackRepository,
             CarActivityRoutingHelper routingHelper) {
         mContext = context;

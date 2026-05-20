@@ -18,16 +18,14 @@ package com.android.internal.car;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.TaskInfo;
-import android.car.builtin.util.Slogf;
+import android.content.ComponentName;
 import android.content.pm.ActivityInfo;
+import android.util.SparseArray;
 
-import com.android.server.LocalServices;
-import com.android.server.pm.UserManagerInternal;
-import com.android.server.wm.ActivityInterceptResultWrapper;
+import com.android.car.internal.dep.Trace;
+import com.android.internal.annotations.GuardedBy;
 import com.android.server.wm.ActivityInterceptorCallback;
-import com.android.server.wm.ActivityInterceptorInfoWrapper;
-import com.android.server.wm.CarActivityInterceptorInterface;
-import com.android.server.wm.CarActivityInterceptorUpdatable;
+import com.android.server.wm.CarActivityRoutingHelper;
 
 /**
  * See {@link ActivityInterceptorCallback}.
@@ -36,34 +34,60 @@ import com.android.server.wm.CarActivityInterceptorUpdatable;
  */
 public final class CarActivityInterceptor implements ActivityInterceptorCallback {
     private static final String TAG = CarActivityInterceptor.class.getSimpleName();
-    private CarActivityInterceptorUpdatable mCarActivityInterceptorUpdatable;
+
+    private final Object mLock = new Object();
+
+    @GuardedBy("mLock")
+    @NonNull
+    private final SparseArray<ActivityInterceptorCallback> mInterceptors = new SparseArray<>();
+
+    private CarActivityRoutingHelper mRoutingHelper;
 
     public CarActivityInterceptor() {
-        mCarActivityInterceptorUpdatable = null;
+    }
+
+    public CarActivityInterceptor(CarActivityRoutingHelper routingHelper) {
+        mRoutingHelper = routingHelper;
     }
 
     /**
-     * Sets the given {@link CarActivityInterceptorUpdatable} which this internal class will
-     * communicate with.
+     * Initializes the interceptor with the routing helper.
      */
-    public void setUpdatable(CarActivityInterceptorUpdatable carActivityInterceptorUpdatable) {
-        mCarActivityInterceptorUpdatable = carActivityInterceptorUpdatable;
+    public void init(CarActivityRoutingHelper routingHelper) {
+        mRoutingHelper = routingHelper;
     }
 
     @Nullable
     @Override
     public ActivityInterceptResult onInterceptActivityLaunch(
             @NonNull ActivityInterceptorInfo info) {
-        if (mCarActivityInterceptorUpdatable == null) {
-            Slogf.w(TAG, "mCarActivityInterceptorUpdatable not set");
+        if (info.getIntent() == null) {
             return null;
         }
-        ActivityInterceptResultWrapper interceptResultWrapper = mCarActivityInterceptorUpdatable
-                .onInterceptActivityLaunch(ActivityInterceptorInfoWrapper.create(info));
-        if (interceptResultWrapper == null) {
+        ComponentName componentName = info.getIntent().getComponent();
+        beginTraceSection("CarActivityInterceptor-onInterceptActivityLaunch: "
+                + componentName);
+
+        try {
+            if (mRoutingHelper == null
+                    || !mRoutingHelper.canRouteTheActivity(componentName, info.getUserId())) {
+                return null;
+            }
+
+            synchronized (mLock) {
+                for (int i = 0; i < mInterceptors.size(); i++) {
+                    ActivityInterceptorCallback interceptor = mInterceptors.valueAt(i);
+                    ActivityInterceptResult result = interceptor.onInterceptActivityLaunch(info);
+                    if (result != null) {
+                        return result;
+                    }
+                }
+            }
+
             return null;
+        } finally {
+            Trace.endSection();
         }
-        return interceptResultWrapper.getInterceptResult();
     }
 
     @Override
@@ -72,21 +96,40 @@ public final class CarActivityInterceptor implements ActivityInterceptorCallback
         // do nothing
     }
 
-    CarActivityInterceptorInterface getBuiltinInterface() {
-        return new CarActivityInterceptorInterface() {
-            @Override
-            public int getUserAssignedToDisplay(int displayId) {
-                UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
-                int userId = umi.getUserAssignedToDisplay(displayId);
-                return userId;
+    /**
+     * Register a {@link ActivityInterceptorCallback} at the given index
+     *
+     * @param index the index at which the interceptor will get called.
+     * lower numbers have higher priority. It cannot be negative.
+     */
+    public void registerInterceptor(int index,
+            @NonNull ActivityInterceptorCallback interceptor) {
+        synchronized (mLock) {
+            if (mInterceptors.contains(index)) {
+                throw new IllegalArgumentException("Another interceptor is registered at index: "
+                        + index);
             }
+            mInterceptors.put(index, interceptor);
+        }
+    }
 
-            @Override
-            public int getMainDisplayAssignedToUser(int userId) {
-                UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
-                int displayId = umi.getMainDisplayAssignedToUser(userId);
-                return displayId;
+    /**
+     * Unregisters a {@link ActivityInterceptorCallback}
+     */
+    public void unregisterInterceptor(int index) {
+        synchronized (mLock) {
+            if (!mInterceptors.contains(index)) {
+                throw new IllegalArgumentException(
+                        "No interceptor is registered at index: " + index);
             }
-        };
+            mInterceptors.remove(index);
+        }
+    }
+
+    private void beginTraceSection(String sectionName) {
+        // Traces can only have max 127 characters
+        if (sectionName != null) {
+            Trace.beginSection(sectionName.substring(0, Math.min(sectionName.length(), 127)));
+        }
     }
 }

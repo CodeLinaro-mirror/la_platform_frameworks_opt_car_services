@@ -37,7 +37,7 @@ public interface CarDisplayCompatScaleProviderUpdatable {
      * @return scaling factor for the given package name. return null if package was not handled.
      */
     @Nullable
-    CompatScaleWrapper getCompatScale(@NonNull String packageName, @UserIdInt int userId);
+    CompatScaleWrapper getCompatScaleForUser(@NonNull String packageName, @UserIdInt int userId);
 
     /**
      * @param packageName package name of the running application
@@ -45,4 +45,15 @@ public interface CarDisplayCompatScaleProviderUpdatable {
      * @return true if package requires launching in automotive compatibility mode
      */
     boolean requiresDisplayCompat(@NonNull String packageName, @UserIdInt int userId);
+
+    /**
+     * Returns the density scale factor for a given package, user, and display.
+     */
+    float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId, int displayId);
+
+    /**
+     * Sets the density scale factor for a given package, user, and display.
+     */
+    void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId, int displayId,
+            float densityScaleFactor);
 }

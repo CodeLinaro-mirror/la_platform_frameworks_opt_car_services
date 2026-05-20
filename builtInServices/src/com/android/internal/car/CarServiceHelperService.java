@@ -95,13 +95,16 @@ import com.android.server.pm.UserManagerInternal.UserLifecycleListener;
 import com.android.server.pm.UserManagerInternal.UserVisibilityListener;
 import com.android.server.utils.Slogf;
 import com.android.server.utils.TimingsTraceAndSlog;
+import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.server.wm.ActivityTaskManagerInternal;
-import com.android.server.wm.CarActivityInterceptorInterface;
+import com.android.server.wm.CarActivityRoutingHelper;
 import com.android.server.wm.CarDisplayCompatHelper;
-import com.android.server.wm.CarDisplayCompatHelperInterface;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
 import com.android.server.wm.CarLaunchParamsModifier;
 import com.android.server.wm.CarLaunchParamsModifierInterface;
+import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
+import com.android.server.wm.CarServiceHelperTaskStackRepository;
+import com.android.server.wm.MediaTemplateActivityInterceptorForSuspension;
 import com.android.server.wm.WindowManagerInternal;
 import com.android.server.wm.WindowProcessController;
 import com.android.server.wm.WindowProcessControllerHelper;
@@ -204,6 +207,7 @@ public class CarServiceHelperService extends SystemService
     private final CarLaunchParamsModifier mCarLaunchParamsModifier;
     private final CarActivityInterceptor mCarActivityInterceptor;
     private final CarDisplayCompatScaleProvider mCarDisplayCompatScaleProvider;
+    private final CarServiceHelperTaskStackRepository mTaskStackRepository;
     private final ActivityTaskManagerInternal mActivityTaskManagerInternal;
     private final DisplayManager mDisplayManager;
 
@@ -238,7 +242,7 @@ public class CarServiceHelperService extends SystemService
                 new CarWatchdogDaemonHelper(TAG),
                 /* carServiceHelperServiceUpdatable= */ null,
                 /* carDevicePolicySafetyChecker= */ null,
-                new CarActivityInterceptor(),
+                new CarActivityInterceptor(new CarActivityRoutingHelper(context)),
                 new CarDisplayCompatScaleProvider(context),
                 DEFAULT_PROC_ROOT_DIR
         );
@@ -262,6 +266,7 @@ public class CarServiceHelperService extends SystemService
         mCarLaunchParamsModifier = carLaunchParamsModifier;
         mCarActivityInterceptor = carActivityInterceptor;
         mCarDisplayCompatScaleProvider = carDisplayCompatScaleProvider;
+        mTaskStackRepository = new CarServiceHelperTaskStackRepository();
         mCarWatchdogDaemonHelper = carWatchdogDaemonHelper;
         mProcRootDir = procRootDir;
         try {
@@ -270,10 +275,6 @@ public class CarServiceHelperService extends SystemService
                 interfaces.put(CarServiceHelperInterface.class.getSimpleName(), this);
                 interfaces.put(CarLaunchParamsModifierInterface.class.getSimpleName(),
                         mCarLaunchParamsModifier.getBuiltinInterface());
-                interfaces.put(CarActivityInterceptorInterface.class.getSimpleName(),
-                        mCarActivityInterceptor.getBuiltinInterface());
-                interfaces.put(CarDisplayCompatHelperInterface.class.getSimpleName(),
-                        new CarDisplayCompatHelper(context));
                 mCarServiceHelperServiceUpdatable = (CarServiceHelperServiceUpdatable) Class
                         .forName(CSHS_UPDATABLE_CLASSNAME_STRING)
                         .getConstructor(Context.class, Map.class)
@@ -294,10 +295,13 @@ public class CarServiceHelperService extends SystemService
         }
         mCarLaunchParamsModifier.setUpdatable(
                 mCarServiceHelperServiceUpdatable.getCarLaunchParamsModifierUpdatable());
-        mCarActivityInterceptor.setUpdatable(mCarServiceHelperServiceUpdatable
-                .getCarActivityInterceptorUpdatable());
-        mCarDisplayCompatScaleProvider.setUpdatable(mCarServiceHelperServiceUpdatable
-                .getCarDisplayCompatScaleProviderUpdatable());
+        mCarActivityInterceptor.init(new CarActivityRoutingHelper(context));
+        mCarActivityInterceptor.registerInterceptor(0,
+                new MediaTemplateActivityInterceptorForSuspension());
+        mCarActivityInterceptor.registerInterceptor(1, mCarDisplayCompatScaleProvider);
+        mCarActivityInterceptor.registerInterceptor(2,
+                new CarLaunchRedirectActivityInterceptor(context,
+                        mTaskStackRepository));
 
         UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
         if (umi != null) {
@@ -416,6 +420,8 @@ public class CarServiceHelperService extends SystemService
             TimeUtils.formatDuration(mFirstUnlockedUserDuration, pw); pw.println();
             pw.printf("Queued tasks: %d\n", mProcessTerminator.mQueuedTask);
             mCarServiceHelperServiceUpdatable.dump(pw, args);
+            mCarDisplayCompatScaleProvider.dump(
+                    new IndentingPrintWriter(pw));
             mCarDevicePolicySafetyChecker.dump(pw);
             return;
         }
@@ -521,6 +527,7 @@ public class CarServiceHelperService extends SystemService
                 to.getUserHandle());
         int userId = to.getUserIdentifier();
         mCarLaunchParamsModifier.handleCurrentUserSwitching(userId);
+        mCarDisplayCompatScaleProvider.handleCurrentUserSwitching(to.getUserHandle());
     }
 
     @Override
@@ -726,6 +733,19 @@ public class CarServiceHelperService extends SystemService
         Slogf.w(TAG, "Service manager doesn't have the AIDL VHAL service instance for interface"
                 + " prefix %s", AIDL_VHAL_INTERFACE_PREFIX);
         return INVALID_PID;
+    }
+
+    @Nullable
+    @Override
+    public CarServiceHelperTaskStackRepository getTaskStackRepository() {
+        return mTaskStackRepository;
+    }
+
+    @Nullable
+    @Override
+    public com.android.server.wm.CarDisplayCompatScaleProviderUpdatable
+            getDisplayCompatScaleProvider() {
+        return mCarDisplayCompatScaleProvider;
     }
 
     @VisibleForTesting

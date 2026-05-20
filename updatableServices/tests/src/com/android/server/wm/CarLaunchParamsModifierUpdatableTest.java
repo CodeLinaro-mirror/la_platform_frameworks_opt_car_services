@@ -16,9 +16,6 @@
 
 package com.android.server.wm;
 
-import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH;
-import static com.android.server.wm.CarLaunchRedirectActivityInterceptor.LAUNCH_REDIRECT_ON_CONTAINER;
-
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.FLAG_PRIVATE;
 import static android.view.Display.FLAG_TRUSTED;
@@ -100,6 +97,11 @@ import java.util.function.Function;
  */
 @RunWith(AndroidJUnit4.class)
 public class CarLaunchParamsModifierUpdatableTest {
+    private static final String NAMESPACE_KEY = "android.car.systemui.caractivityinterceptor";
+    private static final String LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH =
+            NAMESPACE_KEY + ".launch_container_for_redirected_launch";
+    private static final String LAUNCH_REDIRECT_ON_CONTAINER =
+            NAMESPACE_KEY + ".launch_redirect_on_container";
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
@@ -166,7 +168,7 @@ public class CarLaunchParamsModifierUpdatableTest {
     @Mock
     private Display mDisplay99Random;
     @Mock
-    private CarDisplayCompatScaleProviderUpdatableImpl mMockCarDisplayCompatScaleProvider;
+    private CarDisplayCompatScaleProviderUpdatable mMockCarDisplayCompatScaleProvider;
     private TaskDisplayArea mDisplayArea99Random;
 
     private TaskDisplayArea mMapTaskDisplayArea;
