@@ -17,7 +17,6 @@
 package com.android.server.wm;
 
 import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY;
-import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY_V2;
 import static android.content.ContentResolver.NOTIFY_INSERT;
 import static android.content.pm.ApplicationInfo.FLAG_SYSTEM;
 import static android.content.pm.FeatureInfo.FLAG_REQUIRED;
@@ -94,7 +93,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
 
-@EnableFlags({FLAG_DISPLAY_COMPATIBILITY, FLAG_DISPLAY_COMPATIBILITY_V2})
+@EnableFlags({FLAG_DISPLAY_COMPATIBILITY})
 @RunWith(AndroidJUnit4.class)
 public class CarDisplayCompatScaleProviderTest {
 
