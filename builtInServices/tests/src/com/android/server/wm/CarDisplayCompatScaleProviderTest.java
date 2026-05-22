@@ -126,8 +126,6 @@ public class CarDisplayCompatScaleProviderTest {
     private Looper mMainLooper;
     @Mock
     private ActivityInterceptorCallback.ActivityInterceptorInfo mInfo;
-    @Mock
-    private ActivityOptionsWrapper mOptionsWrapper;
 
     @Before
     public void setUp() throws XmlPullParserException, IOException, SecurityException {

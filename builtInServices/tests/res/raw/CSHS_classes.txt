@@ -9,7 +9,6 @@ com.android.server.wm.CalculateParams
 com.android.server.wm.CarActivityInterceptorInterface
 com.android.server.wm.CarActivityInterceptorUpdatable
 com.android.server.wm.CarDisplayCompatHelperInterface
-com.android.server.wm.CarDisplayCompatScaleProviderUpdatable
 com.android.server.wm.CarLaunchParamsModifierInterface
 com.android.server.wm.CarLaunchParamsModifierUpdatable
 com.android.server.wm.LaunchParamsWrapper

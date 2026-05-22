@@ -41,6 +41,7 @@ android_test {
         "car-frameworks-service.impl",
         "flag-junit",
         "compatibility-device-util-axt",
+        "wmtests-support",
     ],
 
     // mockito-target-extended dependencies

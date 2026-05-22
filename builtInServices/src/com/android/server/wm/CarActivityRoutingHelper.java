@@ -38,8 +38,9 @@ import java.util.Objects;
 /**
  * Helper class to check if an activity can be routed.
  * Used by both CarActivityInterceptor and CarLaunchParamsModifier.
+ *
+ * @hide
  */
-@SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class CarActivityRoutingHelper {
     private static final String TAG = "CarActRoutingHelper";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

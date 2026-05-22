@@ -85,7 +85,7 @@ import java.util.concurrent.locks.StampedLock;
  * @hide
  */
 public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
-        CarDisplayCompatScaleProviderUpdatable, ActivityInterceptorCallback {
+        ActivityInterceptorCallback {
     private static final String TAG = CarDisplayCompatScaleProvider.class.getSimpleName();
 
     static final String FEATURE_CAR_DISPLAY_COMPATIBILITY =
@@ -259,13 +259,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
         }
     }
 
-    /**
-     * Deprecated method. Does nothing.
-     */
-    public void setUpdatable(CarDisplayCompatScaleProviderUpdatable updatable) {
-        // No-op
-    }
-
     @Nullable
     @Override
     public CompatScale getCompatScale(@NonNull String packageName, int uid) {
@@ -276,7 +269,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
     }
 
     @Nullable
-    @Override
     public CompatScaleWrapper getCompatScaleForUser(@NonNull String packageName,
             @UserIdInt int userId) {
         if (!Flags.displayCompatibility()) {
@@ -352,7 +344,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
         return null;
     }
 
-    @Override
     public boolean requiresDisplayCompat(@NonNull String packageName, @UserIdInt int userId) {
         if (mPackageManager != null
                 && !mPackageManager.hasSystemFeature(FEATURE_CAR_DISPLAY_COMPATIBILITY)) {
@@ -393,7 +384,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
      * @param displayId The ID of the display.
      * @return The density scale factor.
      */
-    @Override
     public float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
             int displayId) {
         if (!Flags.displayCompatibilityV2()) {
@@ -423,7 +413,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
      * @param displayId The ID of the display.
      * @param densityScaleFactor The density scale factor to set.
      */
-    @Override
     public void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
             int displayId, float densityScaleFactor) {
         if (!Flags.displayCompatibilityV2()) {

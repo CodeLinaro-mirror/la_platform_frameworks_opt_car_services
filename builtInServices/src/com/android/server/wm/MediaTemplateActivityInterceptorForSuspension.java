@@ -20,7 +20,6 @@ import static android.car.media.CarMediaIntents.ACTION_MEDIA_TEMPLATE;
 import static android.car.media.CarMediaIntents.EXTRA_MEDIA_COMPONENT;
 
 import android.annotation.Nullable;
-import android.annotation.SystemApi;
 import android.app.ActivityOptions;
 import android.car.feature.Flags;
 import android.content.ComponentName;
