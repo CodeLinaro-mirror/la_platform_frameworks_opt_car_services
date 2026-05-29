@@ -16,15 +16,17 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.ActivityStarter.Request;
+
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.ActivityOptions;
 import android.car.app.CarActivityManager;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.app.ActivityOptions;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.ArrayMap;
@@ -40,8 +42,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import static com.android.server.wm.ActivityStarter.Request;
 
 /**
  * Handler responsible for routing activities onto preferred or persistent root tasks.
@@ -86,11 +86,8 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
     public void handleLaunch(@NonNull CarLaunchRequestContext context,
             @NonNull LaunchParamsController.LaunchParams outParams) {
 
-        // TaskRoutingHandler Must Abort if Display Changed
-        if (outParams.mPreferredTaskDisplayArea != null &&
-            outParams.mPreferredTaskDisplayArea != context.resolvedOriginalDisplayArea()) {
-            return; // Display was changed by an earlier handler, skip root task routing!
-        }
+        final boolean displayAreaChanged = (outParams.mPreferredTaskDisplayArea != null
+                && outParams.mPreferredTaskDisplayArea != context.resolvedOriginalDisplayArea());
 
         Task preferredRootTask;
         synchronized (mLock) {
@@ -130,8 +127,15 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
             }
         }
 
+        // Apply the root task if it aligns with the target display area
         if (preferredRootTask != null) {
-            outParams.mPreferredRootTask = preferredRootTask;
+            boolean isValidTarget = displayAreaChanged
+                    ? preferredRootTask.isDescendantOf(outParams.mPreferredTaskDisplayArea)
+                    : true;
+
+            if (isValidTarget) {
+                outParams.mPreferredRootTask = preferredRootTask;
+            }
         }
     }
 
