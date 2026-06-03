@@ -98,9 +98,8 @@ import com.android.server.utils.Slogf;
 import com.android.server.utils.TimingsTraceAndSlog;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.server.wm.ActivityTaskManagerInternal;
-import com.android.server.wm.CarActivityRoutingHelper;
-import com.android.server.wm.CarDisplayCompatHelper;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
+import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarLaunchParamsModifier;
 import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
 import com.android.server.wm.CarServiceHelperTaskStackRepository;
@@ -242,7 +241,7 @@ public class CarServiceHelperService extends SystemService
                 new CarWatchdogDaemonHelper(TAG),
                 /* carServiceHelperServiceUpdatable= */ null,
                 /* carDevicePolicySafetyChecker= */ null,
-                new CarActivityInterceptor(new CarActivityRoutingHelper(context)),
+                new CarActivityInterceptor(new CarLaunchUtils(context)),
                 new CarDisplayCompatScaleProvider(context),
                 DEFAULT_PROC_ROOT_DIR
         );
@@ -292,9 +291,9 @@ public class CarServiceHelperService extends SystemService
             System.exit(10);
         }
         mCarLaunchParamsModifier.setDependencies(mCarDisplayCompatScaleProvider,
-                mTaskStackRepository,
-                new CarActivityRoutingHelper(context));
-        mCarActivityInterceptor.init(new CarActivityRoutingHelper(context));
+                mTaskStackRepository);
+
+        mCarActivityInterceptor.init(mCarLaunchParamsModifier.getLaunchUtils());
         mCarActivityInterceptor.registerInterceptor(0,
                 new MediaTemplateActivityInterceptorForSuspension());
         mCarActivityInterceptor.registerInterceptor(1, mCarDisplayCompatScaleProvider);

@@ -16,15 +16,16 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.ActivityStarter.Request;
+
 import android.annotation.NonNull;
-import android.annotation.SystemApi;
+import android.annotation.Nullable;
 import android.app.role.RoleManager;
 import android.car.builtin.util.Slogf;
 import android.car.builtin.view.DisplayHelper;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManager;
@@ -32,27 +33,92 @@ import android.os.UserHandle;
 import android.util.Log;
 import android.view.Display;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * Helper class to check if an activity can be routed.
- * Used by both CarActivityInterceptor and CarLaunchParamsModifier.
+ * Utility class for Car launch routing logic.
  *
  * @hide
  */
-public final class CarActivityRoutingHelper {
-    private static final String TAG = "CarActRoutingHelper";
+public final class CarLaunchUtils {
+    private static final String TAG = "CarLaunchUtils";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);
 
     private final Context mContext;
     private final RoleManager mRoleManager;
     private final DisplayManager mDisplayManager;
+    private ActivityTaskManagerService mAtm;
 
-    public CarActivityRoutingHelper(@NonNull Context context) {
+    private final ArrayList<TaskDisplayArea> mFallBackDisplayAreaList = new ArrayList<>(3);
+
+    public CarLaunchUtils(@NonNull Context context) {
         mContext = context;
         mRoleManager = context.getSystemService(RoleManager.class);
         mDisplayManager = context.getSystemService(DisplayManager.class);
+    }
+
+    public void init(ActivityTaskManagerService atm) {
+        mAtm = atm;
+    }
+
+    @Nullable
+    public TaskDisplayArea getDefaultTaskDisplayAreaOnDisplay(int displayId) {
+        if (displayId == Display.INVALID_DISPLAY || mAtm == null) {
+            return null;
+        }
+        DisplayContent dc = mAtm.mRootWindowContainer.getDisplayContentOrCreate(displayId);
+        if (dc == null) {
+            return null;
+        }
+        return dc.getDefaultTaskDisplayArea();
+    }
+
+    @Nullable
+    public TaskDisplayArea findTaskDisplayArea(int displayId, int featureId) {
+        if (mAtm == null) return null;
+        DisplayContent display = mAtm.mRootWindowContainer.getDisplayContent(displayId);
+        if (display == null) {
+            return null;
+        }
+        return display.getItemFromTaskDisplayAreas(
+                displayArea -> displayArea.mFeatureId == featureId ? displayArea : null);
+    }
+
+    @NonNull
+    public List<TaskDisplayArea> getFallbackDisplayAreasForActivity(
+            @Nullable ActivityRecord activityRecord, @Nullable Request request) {
+        mFallBackDisplayAreaList.clear();
+        if (mAtm == null) return mFallBackDisplayAreaList;
+
+        if (activityRecord != null) {
+            WindowProcessController controllerFromLaunchingRecord = mAtm.getProcessController(
+                    activityRecord.getLaunchedFromPid(), activityRecord.getLaunchedFromUid());
+            TaskDisplayArea displayAreaForLaunchingRecord = controllerFromLaunchingRecord == null
+                    ? null : controllerFromLaunchingRecord.getTopActivityDisplayArea();
+            if (displayAreaForLaunchingRecord != null) {
+                mFallBackDisplayAreaList.add(displayAreaForLaunchingRecord);
+            }
+
+            WindowProcessController controllerFromProcess = mAtm.getProcessController(
+                    activityRecord.processName, activityRecord.getUid());
+            TaskDisplayArea displayAreaForRecord = controllerFromProcess == null ? null
+                    : controllerFromProcess.getTopActivityDisplayArea();
+            if (displayAreaForRecord != null) {
+                mFallBackDisplayAreaList.add(displayAreaForRecord);
+            }
+        }
+
+        WindowProcessController controllerFromRequest =
+                request == null ? null : mAtm.getProcessController(request.realCallingPid,
+                        request.realCallingUid);
+        TaskDisplayArea displayAreaFromSourceProcess = controllerFromRequest == null ? null
+                : controllerFromRequest.getTopActivityDisplayArea();
+        if (displayAreaFromSourceProcess != null) {
+            mFallBackDisplayAreaList.add(displayAreaFromSourceProcess);
+        }
+        return mFallBackDisplayAreaList;
     }
 
     /**

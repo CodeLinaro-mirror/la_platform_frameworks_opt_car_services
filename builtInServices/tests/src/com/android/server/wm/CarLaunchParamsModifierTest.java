@@ -61,6 +61,7 @@ import android.hardware.display.DisplayManager;
 import android.os.IBinder;
 import android.os.ServiceSpecificException;
 import android.os.UserHandle;
+import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.Display;
@@ -302,15 +303,15 @@ public class CarLaunchParamsModifierTest {
                 mDisplay3Overlay, mDisplay99Random};
         when(mDisplayManager.getDisplays()).thenReturn(displays);
 
-        mModifier = new CarLaunchParamsModifier(mContext);
-        mTaskStackRepository = new CarServiceHelperTaskStackRepository();
-
         mRoleManager = mock(RoleManager.class);
         when(mContext.getSystemService(RoleManager.class)).thenReturn(mRoleManager);
         when(mRoleManager.getRoleHoldersAsUser(eq(RoleManager.ROLE_HOME), any(UserHandle.class)))
                 .thenReturn(List.of("fakeHome"));
-        mModifier.setDependencies(mMockCarDisplayCompatScaleProvider, mTaskStackRepository,
-                new CarActivityRoutingHelper(mContext));
+
+        mModifier = new CarLaunchParamsModifier(mContext);
+        mTaskStackRepository = new CarServiceHelperTaskStackRepository();
+
+        mModifier.setDependencies(mMockCarDisplayCompatScaleProvider, mTaskStackRepository);
         mModifier.init();
 
         when(mActivityRecordSource.getTask()).thenReturn(mSourceTask);
@@ -1061,6 +1062,7 @@ public class CarLaunchParamsModifierTest {
     @Test
     @EnableFlags(Flags.FLAG_RESPECT_DISPLAY_PHASE_IN_MODIFIERS)
     public void testOnCalculate_respectDisplayPhase_returnsSkip() {
+        mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
         mModifier.setLaunchBehaviorForRootTask(mSourceRootTaskToken,
                 CarActivityManager.LAUNCH_BEHAVIOR_REPARENT_TO_SOURCE_ROOT_TASK);
 
@@ -1070,6 +1072,21 @@ public class CarLaunchParamsModifierTest {
                 .isEqualTo(LaunchParamsController.LaunchParamsModifier.RESULT_SKIP);
 
         assertThat(mOutParams.mPreferredRootTask).isNull();
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_RESPECT_DISPLAY_PHASE_IN_MODIFIERS)
+    public void testOnCalculate_respectDisplayPhaseDisabled_doesNotSkip() {
+        mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
+        mModifier.setLaunchBehaviorForRootTask(mSourceRootTaskToken,
+                CarActivityManager.LAUNCH_BEHAVIOR_REPARENT_TO_SOURCE_ROOT_TASK);
+
+        assertThat(mModifier.onCalculate(/* task= */ null, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null,
+                PHASE_DISPLAY, mCurrentParams, mOutParams))
+                .isEqualTo(LaunchParamsController.LaunchParamsModifier.RESULT_DONE);
+
+        assertThat(mOutParams.mPreferredRootTask).isEqualTo(mSourceRootTask);
     }
 
     @Test
@@ -1315,6 +1332,14 @@ public class CarLaunchParamsModifierTest {
         when(mockPackageManager.queryIntentActivitiesAsUser(
                 any(Intent.class), anyInt(), any(UserHandle.class)))
                 .thenReturn(resolveInfos);
+        try {
+            when(mockPackageManager.queryIntentActivitiesAsUser(
+                    any(Intent.class), any(PackageManager.ResolveInfoFlags.class),
+                    any(UserHandle.class)))
+                    .thenReturn(resolveInfos);
+        } catch (Throwable t) {
+            // Ignore if ResolveInfoFlags is not found or not applicable
+        }
 
         boolean canRoute = mModifier.canRouteTheActivity(homeActivity);
 

@@ -85,7 +85,7 @@ public class CarActivityInterceptorTest {
     @Mock
     private ActivityInterceptorCallback mMockInterceptor;
     @Mock
-    private CarActivityRoutingHelper mMockRoutingHelper;
+    private CarLaunchUtils mMockRoutingHelper;
     @Mock
     private ActivityInterceptorCallback.ActivityInterceptorInfo mMockInfo;
     @Mock

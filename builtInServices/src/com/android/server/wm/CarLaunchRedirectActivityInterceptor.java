@@ -89,13 +89,13 @@ public final class CarLaunchRedirectActivityInterceptor implements
      */
     @Nullable
     private final Set<String> mAllowlist;
-    private final CarActivityRoutingHelper mRoutingHelper;
+    private final CarLaunchUtils mRoutingHelper;
 
     public CarLaunchRedirectActivityInterceptor(@NonNull Context context,
             @NonNull CarServiceHelperTaskStackRepository taskStackRepository) {
         mContext = context;
         mTaskStackRepository = taskStackRepository;
-        mRoutingHelper = new CarActivityRoutingHelper(context);
+        mRoutingHelper = new CarLaunchUtils(context);
         PackageManager packageManager = context.getPackageManager();
         if (packageManager == null) {
             mRouterActivity = null;

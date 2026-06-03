@@ -25,7 +25,7 @@ import android.util.SparseArray;
 import com.android.car.internal.dep.Trace;
 import com.android.internal.annotations.GuardedBy;
 import com.android.server.wm.ActivityInterceptorCallback;
-import com.android.server.wm.CarActivityRoutingHelper;
+import com.android.server.wm.CarLaunchUtils;
 
 /**
  * See {@link ActivityInterceptorCallback}.
@@ -41,20 +41,20 @@ public final class CarActivityInterceptor implements ActivityInterceptorCallback
     @NonNull
     private final SparseArray<ActivityInterceptorCallback> mInterceptors = new SparseArray<>();
 
-    private CarActivityRoutingHelper mRoutingHelper;
+    private CarLaunchUtils mLaunchUtils;
 
     public CarActivityInterceptor() {
     }
 
-    public CarActivityInterceptor(CarActivityRoutingHelper routingHelper) {
-        mRoutingHelper = routingHelper;
+    public CarActivityInterceptor(CarLaunchUtils launchUtils) {
+        mLaunchUtils = launchUtils;
     }
 
     /**
      * Initializes the interceptor with the routing helper.
      */
-    public void init(CarActivityRoutingHelper routingHelper) {
-        mRoutingHelper = routingHelper;
+    public void init(CarLaunchUtils launchUtils) {
+        mLaunchUtils = launchUtils;
     }
 
     @Nullable
@@ -69,8 +69,8 @@ public final class CarActivityInterceptor implements ActivityInterceptorCallback
                 + componentName);
 
         try {
-            if (mRoutingHelper == null
-                    || !mRoutingHelper.canRouteTheActivity(componentName, info.getUserId())) {
+            if (mLaunchUtils == null
+                    || !mLaunchUtils.canRouteTheActivity(componentName, info.getUserId())) {
                 return null;
             }
 
