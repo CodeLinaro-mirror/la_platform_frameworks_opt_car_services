@@ -32,6 +32,7 @@ import static com.android.server.wm.CompatModePackages.DOWNSCALE_80;
 import static com.android.server.wm.CompatModePackages.DOWNSCALE_85;
 import static com.android.server.wm.CompatModePackages.DOWNSCALE_90;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SuppressLint;
 import android.app.ActivityManagerInternal;
@@ -52,9 +53,8 @@ import java.util.List;
 
 /**
  * An interface that exposes mainly APIs that are not available on client side.
- *
- * @hide
  */
+@Hide
 public final class CarDisplayCompatHelper {
     private final PackageManager mPackageManager;
     private final ActivityManagerInternal mActivityManagerInternal;

@@ -21,6 +21,7 @@ import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_DONE;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_CONTINUE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
@@ -83,9 +84,8 @@ import java.util.List;
   * 1. Assign an execution order number corresponding to the logical pipeline dependency.
   * 2. Pass the appropriate phase bitmask (e.g., {@code 1 << PHASE_DISPLAY} or {@code PHASE_BOUNDS})
   * to declare in which layout phase the handler should execute.</p>
-  *
-  * @hide
  */
+@Hide
 public final class CarLaunchParamsModifier implements LaunchParamsController.LaunchParamsModifier {
     private static final String TAG = CarLaunchParamsModifier.class.getSimpleName();
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

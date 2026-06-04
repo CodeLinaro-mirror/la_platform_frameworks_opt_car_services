@@ -15,11 +15,13 @@
  */
 
 package com.android.server.wm;
+import android.annotation.Hide;
+
 
 /**
  * Helper class to access the package private members of {@link WindowProcessController}
- * @hide
  */
+@Hide
 public final class WindowProcessControllerHelper {
     /**
      * @return {@code uid} of the given {@link WindowProcessController}

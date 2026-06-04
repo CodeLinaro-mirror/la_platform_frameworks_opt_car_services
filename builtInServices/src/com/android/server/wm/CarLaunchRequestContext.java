@@ -16,14 +16,13 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
 import android.content.pm.ActivityInfo;
 
-/**
- * @hide
- */
+@Hide
 public record CarLaunchRequestContext(
         @Nullable Task task,
         @Nullable ActivityInfo.WindowLayout layout,

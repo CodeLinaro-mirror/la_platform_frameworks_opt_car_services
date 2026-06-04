@@ -18,6 +18,7 @@ package com.android.server.wm;
 
 import static com.android.server.wm.ActivityStarter.Request;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.role.RoleManager;
@@ -39,9 +40,8 @@ import java.util.Objects;
 
 /**
  * Utility class for Car launch routing logic.
- *
- * @hide
  */
+@Hide
 public final class CarLaunchUtils {
     private static final String TAG = "CarLaunchUtils";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

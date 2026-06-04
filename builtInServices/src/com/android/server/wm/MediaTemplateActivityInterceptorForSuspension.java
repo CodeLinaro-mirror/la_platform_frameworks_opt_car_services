@@ -19,6 +19,7 @@ package com.android.server.wm;
 import static android.car.media.CarMediaIntents.ACTION_MEDIA_TEMPLATE;
 import static android.car.media.CarMediaIntents.EXTRA_MEDIA_COMPONENT;
 
+import android.annotation.Hide;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
 import android.car.feature.Flags;
@@ -35,9 +36,8 @@ import java.util.regex.Pattern;
 
 /**
  * This class handles interception of suspended templated media apps.
- *
- * @hide
  */
+@Hide
 public final class MediaTemplateActivityInterceptorForSuspension
         implements ActivityInterceptorCallback {
     private static final String MEDIA_TEMPLATE_REGEX =

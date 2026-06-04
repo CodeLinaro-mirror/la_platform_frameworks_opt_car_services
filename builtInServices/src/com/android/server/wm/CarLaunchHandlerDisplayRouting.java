@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.car.app.CarActivityManager;
 import android.car.builtin.util.Slogf;
@@ -35,9 +36,8 @@ import com.android.internal.annotations.GuardedBy;
  * Handler responsible for routing activities to preferred displays.
  * This includes handling persistent activities mapped to specific task display areas,
  * and resolving redirected launches targeted at specific UI containers.
- *
- * @hide
  */
+@Hide
 public class CarLaunchHandlerDisplayRouting implements CarLaunchHandler {
     private static final String TAG = "CarDisplayRoutingHndl";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

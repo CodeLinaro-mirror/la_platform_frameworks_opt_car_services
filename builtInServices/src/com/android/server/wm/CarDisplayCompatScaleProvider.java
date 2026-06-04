@@ -32,6 +32,7 @@ import static com.android.server.wm.CarDisplayCompatConfig.DEFAULT_SCALE;
 
 import static java.lang.Math.abs;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
@@ -81,9 +82,8 @@ import java.util.concurrent.locks.StampedLock;
  * Automotive implementation of {@link CompatScaleProvider}
  * This class is responsible for providing different scaling factor for some automotive specific
  * packages.
- *
- * @hide
  */
+@Hide
 public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
         ActivityInterceptorCallback {
     private static final String TAG = CarDisplayCompatScaleProvider.class.getSimpleName();

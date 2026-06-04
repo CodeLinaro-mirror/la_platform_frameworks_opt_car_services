@@ -19,6 +19,7 @@ package com.android.server.wm;
 import static android.content.pm.PackageManager.MATCH_SYSTEM_ONLY;
 import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
@@ -40,9 +41,8 @@ import java.util.Set;
 
 /**
  * This class handles launching the application on a private display or a root task.
- *
- * @hide
  */
+@Hide
 public final class CarLaunchRedirectActivityInterceptor implements
         ActivityInterceptorCallback {
     // TODO(b/402624224): Enforce checks for multi user policy

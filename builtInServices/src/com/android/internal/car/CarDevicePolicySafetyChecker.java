@@ -31,6 +31,7 @@ import static android.app.admin.DevicePolicyManager.OPERATION_SET_SYSTEM_SETTING
 import static android.app.admin.DevicePolicyManager.OPERATION_SWITCH_USER;
 import static android.app.admin.DevicePolicyManager.operationToString;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.admin.DevicePolicyManager.DevicePolicyOperation;
 import android.app.admin.DevicePolicyManagerLiteInternal;
@@ -48,9 +49,8 @@ import java.util.stream.Collectors;
 
 /**
  * Integrates {@link android.app.admin.DevicePolicyManager} operations with car UX restrictions.
- *
- * @hide
  */
+@Hide
 final class CarDevicePolicySafetyChecker {
 
     private static final String TAG = CarDevicePolicySafetyChecker.class.getSimpleName();

@@ -15,6 +15,7 @@
  */
 package com.android.internal.car;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.TaskInfo;
@@ -29,9 +30,8 @@ import com.android.server.wm.CarLaunchUtils;
 
 /**
  * See {@link ActivityInterceptorCallback}.
- *
- * @hide
  */
+@Hide
 public final class CarActivityInterceptor implements ActivityInterceptorCallback {
     private static final String TAG = CarActivityInterceptor.class.getSimpleName();
 

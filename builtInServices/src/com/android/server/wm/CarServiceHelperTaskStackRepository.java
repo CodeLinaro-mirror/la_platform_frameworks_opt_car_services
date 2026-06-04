@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.car.builtin.util.Slogf;
 import android.os.IBinder;
 import android.os.RemoteException;
@@ -31,8 +32,8 @@ import java.util.Set;
  * A repository to store and manage task stack information in car service helper service.
  *
  * <p>This class is thread-safe.
- * @hide
  */
+@Hide
 public final class CarServiceHelperTaskStackRepository {
     private static final String TAG = CarServiceHelperTaskStackRepository.class.getSimpleName();
 

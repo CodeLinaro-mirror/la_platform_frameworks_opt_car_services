@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.car.builtin.os.UserManagerHelper;
@@ -30,9 +31,8 @@ import java.util.List;
  * Handler responsible for enforcing Multi-User Multi-Display (MUMD) security policies.
  * It restricts passenger activities to their designated displays, resolving user profile
  * fallback display areas when necessary to maintain passenger user boundaries.
- *
- * @hide
  */
+@Hide
 public class CarLaunchHandlerMumdPolicy implements CarLaunchHandler {
     private static final String TAG = "CarMumdPolicyHndl";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

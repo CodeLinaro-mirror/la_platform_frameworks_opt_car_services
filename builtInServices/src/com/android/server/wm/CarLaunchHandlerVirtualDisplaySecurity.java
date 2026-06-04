@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.content.pm.ActivityInfo;
 import android.view.Display;
@@ -25,9 +26,8 @@ import android.view.Display;
  * from launching their activities onto private or untrusted virtual displays.
  * If an unprivileged launch is detected targeting an untrusted display area, this handler
  * intercepts and redirects it back onto the Default Display for security sandboxing.
- *
- * @hide
  */
+@Hide
 public class CarLaunchHandlerVirtualDisplaySecurity implements CarLaunchHandler {
 
     private final CarLaunchUtils mLaunchUtils;

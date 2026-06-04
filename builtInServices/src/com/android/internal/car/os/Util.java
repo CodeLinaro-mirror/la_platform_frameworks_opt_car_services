@@ -16,12 +16,13 @@
 
 package com.android.internal.car.os;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 /**
  * Generic OS level utility which can also have JNI support.
- * @hide
  */
+@Hide
 public class Util {
 
     /**
@@ -32,9 +33,8 @@ public class Util {
      * @param pid PID of the target process.
      * @param uid UID of the target process.
      * @param profile Process profile to set.
-     *
-     * @hide
      */
+    @Hide
     public static native void setProcessProfile(int pid, int uid, @NonNull String profile);
 
 }

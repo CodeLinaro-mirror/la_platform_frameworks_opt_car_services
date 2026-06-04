@@ -16,15 +16,14 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
 import android.view.Display;
 import android.window.WindowContainerToken;
 
-/**
- * @hide
- */
+@Hide
 public class CarLaunchUserAndDisplayResolver {
 
     private static final int USER_NULL = -10000;

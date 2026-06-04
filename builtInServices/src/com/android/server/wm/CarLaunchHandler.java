@@ -16,11 +16,10 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
-/**
- * @hide
- */
+@Hide
 public interface CarLaunchHandler {
     void handleLaunch(@NonNull CarLaunchRequestContext context,
             @NonNull LaunchParamsController.LaunchParams outParams);

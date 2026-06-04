@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.car.app.CarActivityManager;
@@ -47,9 +48,8 @@ import static com.android.server.wm.ActivityStarter.Request;
  * It dynamically manages root task launch behaviors (such as reparenting to a source root task
  * or remaining in a source root task) and resolves target root task tokens mapped via
  * CarServiceHelperTaskStackRepository.
- *
- * @hide
  */
+@Hide
 public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
     private static final String TAG = "CarTaskRoutingHndl";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

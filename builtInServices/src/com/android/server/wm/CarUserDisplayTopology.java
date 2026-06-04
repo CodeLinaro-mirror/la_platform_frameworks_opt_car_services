@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.UserIdInt;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
@@ -34,9 +35,8 @@ import java.util.List;
 
 /**
  * Helper class to manage display topology and user mapping state.
- *
- * @hide
  */
+@Hide
 public final class CarUserDisplayTopology {
     private static final String TAG = "CarUserDisplayTopology";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);

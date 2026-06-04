@@ -39,6 +39,7 @@ import static com.android.internal.util.FrameworkStatsLog.CAR_WATCHDOG_KILL_STAT
 import static com.android.internal.util.function.pooled.PooledLambda.obtainMessage;
 import static com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
@@ -133,9 +134,8 @@ import java.util.regex.Pattern;
 /**
  * System service side companion service for CarService. Starts car service and provide necessary
  * API for CarService. Only for car product.
- *
- * @hide
  */
+@Hide
 public class CarServiceHelperService extends SystemService
         implements Dumpable, DevicePolicySafetyChecker, CarServiceHelperInterface {
 

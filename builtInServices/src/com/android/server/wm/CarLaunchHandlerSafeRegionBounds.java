@@ -16,6 +16,7 @@
 
 package com.android.server.wm;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.car.builtin.util.Slogf;
 import android.content.ComponentName;
@@ -25,9 +26,8 @@ import android.util.Log;
  * Handler responsible for evaluating display compatibility scaling requirements.
  * It sets safe region bounds restrictions on the launch parameters for activities that require
  * compatibility scaling based on the active CarDisplayCompatScaleProvider rules.
- *
- * @hide
  */
+@Hide
 public class CarLaunchHandlerSafeRegionBounds implements CarLaunchHandler {
     private static final String TAG = "CarSafeBoundsHndl";
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);
