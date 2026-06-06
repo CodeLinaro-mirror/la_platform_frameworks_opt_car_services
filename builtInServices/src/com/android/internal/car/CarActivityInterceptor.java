@@ -15,76 +15,121 @@
  */
 package com.android.internal.car;
 
+import android.annotation.Hide;
+import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.TaskInfo;
-import android.car.builtin.util.Slogf;
+import android.content.ComponentName;
 import android.content.pm.ActivityInfo;
+import android.util.SparseArray;
 
-import com.android.server.LocalServices;
-import com.android.server.pm.UserManagerInternal;
-import com.android.server.wm.ActivityInterceptResultWrapper;
+import com.android.car.internal.dep.Trace;
+import com.android.internal.annotations.GuardedBy;
 import com.android.server.wm.ActivityInterceptorCallback;
-import com.android.server.wm.ActivityInterceptorInfoWrapper;
-import com.android.server.wm.CarActivityInterceptorInterface;
-import com.android.server.wm.CarActivityInterceptorUpdatable;
+import com.android.server.wm.CarLaunchUtils;
 
 /**
  * See {@link ActivityInterceptorCallback}.
- *
- * @hide
  */
+@Hide
 public final class CarActivityInterceptor implements ActivityInterceptorCallback {
-    private static final String TAG  = CarActivityInterceptor.class.getSimpleName();
-    private CarActivityInterceptorUpdatable mCarActivityInterceptorUpdatable;
+    private static final String TAG = CarActivityInterceptor.class.getSimpleName();
+
+    private final Object mLock = new Object();
+
+    @GuardedBy("mLock")
+    @NonNull
+    private final SparseArray<ActivityInterceptorCallback> mInterceptors = new SparseArray<>();
+
+    private CarLaunchUtils mLaunchUtils;
 
     public CarActivityInterceptor() {
-        mCarActivityInterceptorUpdatable = null;
+    }
+
+    public CarActivityInterceptor(CarLaunchUtils launchUtils) {
+        mLaunchUtils = launchUtils;
     }
 
     /**
-     * Sets the given {@link CarActivityInterceptorUpdatable} which this internal class will
-     * communicate with.
+     * Initializes the interceptor with the routing helper.
      */
-    public void setUpdatable(CarActivityInterceptorUpdatable carActivityInterceptorUpdatable) {
-        mCarActivityInterceptorUpdatable = carActivityInterceptorUpdatable;
+    public void init(CarLaunchUtils launchUtils) {
+        mLaunchUtils = launchUtils;
     }
 
     @Nullable
     @Override
-    public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) {
-        if (mCarActivityInterceptorUpdatable == null) {
-            Slogf.w(TAG, "mCarActivityInterceptorUpdatable not set");
+    public ActivityInterceptResult onInterceptActivityLaunch(
+            @NonNull ActivityInterceptorInfo info) {
+        if (info.getIntent() == null) {
             return null;
         }
-        ActivityInterceptResultWrapper interceptResultWrapper = mCarActivityInterceptorUpdatable
-                .onInterceptActivityLaunch(ActivityInterceptorInfoWrapper.create(info));
-        if (interceptResultWrapper == null) {
+        ComponentName componentName = info.getIntent().getComponent();
+        beginTraceSection("CarActivityInterceptor-onInterceptActivityLaunch: "
+                + componentName);
+
+        try {
+            if (mLaunchUtils == null
+                    || !mLaunchUtils.canRouteTheActivity(componentName, info.getUserId())) {
+                return null;
+            }
+
+            synchronized (mLock) {
+                for (int i = 0; i < mInterceptors.size(); i++) {
+                    ActivityInterceptorCallback interceptor = mInterceptors.valueAt(i);
+                    ActivityInterceptResult result = interceptor.onInterceptActivityLaunch(info);
+                    if (result != null) {
+                        return result;
+                    }
+                }
+            }
+
             return null;
+        } finally {
+            Trace.endSection();
         }
-        return interceptResultWrapper.getInterceptResult();
     }
 
     @Override
-    public void onActivityLaunched(TaskInfo taskInfo, ActivityInfo activityInfo,
-            ActivityInterceptorInfo info) {
+    public void onActivityLaunched(@NonNull TaskInfo taskInfo, @NonNull ActivityInfo activityInfo,
+            @NonNull ActivityInterceptorInfo info) {
         // do nothing
     }
 
-    CarActivityInterceptorInterface getBuiltinInterface() {
-        return new CarActivityInterceptorInterface() {
-            @Override
-            public int getUserAssignedToDisplay(int displayId) {
-                UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
-                int userId = umi.getUserAssignedToDisplay(displayId);
-                return userId;
+    /**
+     * Register a {@link ActivityInterceptorCallback} at the given index
+     *
+     * @param index the index at which the interceptor will get called.
+     * lower numbers have higher priority. It cannot be negative.
+     */
+    public void registerInterceptor(int index,
+            @NonNull ActivityInterceptorCallback interceptor) {
+        synchronized (mLock) {
+            if (mInterceptors.contains(index)) {
+                throw new IllegalArgumentException("Another interceptor is registered at index: "
+                        + index);
             }
+            mInterceptors.put(index, interceptor);
+        }
+    }
 
-            @Override
-            public int getMainDisplayAssignedToUser(int userId) {
-                UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
-                int displayId = umi.getMainDisplayAssignedToUser(userId);
-                return displayId;
+    /**
+     * Unregisters a {@link ActivityInterceptorCallback}
+     */
+    public void unregisterInterceptor(int index) {
+        synchronized (mLock) {
+            if (!mInterceptors.contains(index)) {
+                throw new IllegalArgumentException(
+                        "No interceptor is registered at index: " + index);
             }
-        };
+            mInterceptors.remove(index);
+        }
+    }
+
+    private void beginTraceSection(String sectionName) {
+        // Traces can only have max 127 characters
+        if (sectionName != null) {
+            Trace.beginSection(sectionName.substring(0, Math.min(sectionName.length(), 127)));
+        }
     }
 }

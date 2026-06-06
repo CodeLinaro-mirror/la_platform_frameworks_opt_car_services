@@ -19,28 +19,20 @@ package com.android.server.wm;
 import static android.content.pm.PackageManager.MATCH_SYSTEM_ONLY;
 import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
-import android.annotation.SystemApi;
 import android.app.ActivityOptions;
 import android.car.builtin.util.Slogf;
-import android.car.builtin.view.DisplayHelper;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
-import android.hardware.display.DisplayManager;
 import android.os.IBinder;
-import android.os.RemoteException;
-import android.util.ArrayMap;
-import android.util.ArraySet;
 import android.util.Log;
-import android.view.Display;
 
-import com.android.car.internal.dep.Trace;
-import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 
 import java.util.HashSet;
@@ -49,19 +41,17 @@ import java.util.Set;
 
 /**
  * This class handles launching the application on a private display or a root task.
- *
- * @hide
  */
-@SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+@Hide
 public final class CarLaunchRedirectActivityInterceptor implements
-        CarActivityInterceptorUpdatable {
+        ActivityInterceptorCallback {
     // TODO(b/402624224): Enforce checks for multi user policy
     public static final String TAG =
             CarLaunchRedirectActivityInterceptor.class.getSimpleName();
     private static final boolean DBG = Slogf.isLoggable(TAG, Log.DEBUG);
     private static final int INVALID_DISPLAY = -1;
-    private static final ActivityOptionsWrapper EMPTY_LAUNCH_OPTIONS_WRAPPER =
-            ActivityOptionsWrapper.create(ActivityOptions.makeBasic());
+    private static final ActivityOptions EMPTY_LAUNCH_OPTIONS =
+            ActivityOptions.makeBasic();
     private static final String NAMESPACE_KEY = "com.android.car.app.launch_redirect";
 
     @VisibleForTesting
@@ -80,16 +70,13 @@ public final class CarLaunchRedirectActivityInterceptor implements
     static final String LAUNCH_ACTIVITY_OPTIONS = NAMESPACE_KEY + ".launch_activity_options";
     @VisibleForTesting
     static final String LAUNCH_ACTIVITY_DISPLAY_ID = NAMESPACE_KEY + ".launch_activity_display_id";
+    @VisibleForTesting
+    static final String LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH =
+            NAMESPACE_KEY + ".launch_container_for_redirected_launch";
 
-    private final Object mLock = new Object();
-    // K: Root task name, V: Root task token
-    @GuardedBy("mLock")
-    private final ArrayMap<String, IBinder> mRootTaskNameToRootTaskMap = new ArrayMap<>();
-    @GuardedBy("mLock")
-    private final Set<IBinder> mKnownRootTasks = new ArraySet<>();
+    private final CarServiceHelperTaskStackRepository mTaskStackRepository;
     @NonNull
     private final Context mContext;
-    private final DisplayManager mDisplayManager;
     /**
      * Use the router activity to launch the intended activity on the desired display. Since this
      * activity would reside in the SystemUI process, it will have the required permission to launch
@@ -102,10 +89,13 @@ public final class CarLaunchRedirectActivityInterceptor implements
      */
     @Nullable
     private final Set<String> mAllowlist;
+    private final CarLaunchUtils mRoutingHelper;
 
-    public CarLaunchRedirectActivityInterceptor(@NonNull Context context) {
+    public CarLaunchRedirectActivityInterceptor(@NonNull Context context,
+            @NonNull CarServiceHelperTaskStackRepository taskStackRepository) {
         mContext = context;
-        mDisplayManager = context.getSystemService(DisplayManager.class);
+        mTaskStackRepository = taskStackRepository;
+        mRoutingHelper = new CarLaunchUtils(context);
         PackageManager packageManager = context.getPackageManager();
         if (packageManager == null) {
             mRouterActivity = null;
@@ -128,8 +118,8 @@ public final class CarLaunchRedirectActivityInterceptor implements
 
     @Nullable
     @Override
-    public ActivityInterceptResultWrapper onInterceptActivityLaunch(
-            ActivityInterceptorInfoWrapper info) {
+    public ActivityInterceptorCallback.ActivityInterceptResult onInterceptActivityLaunch(
+            ActivityInterceptorCallback.ActivityInterceptorInfo info) {
         if (mRouterActivity == null) {
             return null;
         }
@@ -151,69 +141,47 @@ public final class CarLaunchRedirectActivityInterceptor implements
         } else if (DBG) {
             Slogf.d(TAG, "Activity %s allowlisted", launchIntent.getComponent());
         }
-        ActivityOptionsWrapper launchOptions = info.getCheckedOptions();
+        ActivityOptions launchOptions = info.getCheckedOptions();
         if (launchOptions == null) {
-            launchOptions = EMPTY_LAUNCH_OPTIONS_WRAPPER;
+            launchOptions = EMPTY_LAUNCH_OPTIONS;
         }
         String containerName = launchIntent.getExtras().getString(LAUNCH_REDIRECT_ON_CONTAINER);
-        IBinder rootTaskToken = getLaunchRootTaskToken(containerName);
-        if (rootTaskToken != null) {
-            if (DBG) {
-                Slogf.d(TAG, "Launch activity %s on root task %s", launchIntent.getComponent(),
-                        containerName);
-            }
-            launchOptions.setLaunchRootTask(rootTaskToken);
-            return ActivityInterceptResultWrapper.create(launchIntent, launchOptions.getOptions());
-        }
-        // Fall through to launch activity on a private display since root task not found
+        IBinder rootTaskToken = mTaskStackRepository.getLaunchRootTaskToken(containerName);
 
-        // Check access private display id permission for a launch redirect on a private display
-        if (!ensureAccessPrivateDisplayIdPermission(info)) {
-            return null;
+        boolean isValidRootTask = rootTaskToken != null;
+        int logicalDisplay = mRoutingHelper.getLogicalDisplayId(containerName);
+        boolean isValidDisplay = logicalDisplay != INVALID_DISPLAY;
+
+        if (!isValidRootTask && !isValidDisplay) {
+            return null; // Fast fail
         }
-        // Launch the router activity
+
+        // If it's a display redirection (not root task), check permission!
+        if (!isValidRootTask) {
+            if (!ensureAccessPrivateDisplayIdPermission(info)) {
+                return null;
+            }
+        }
+
+        // Remove extra to prevent infinite loop in interceptor
+        launchIntent.removeExtra(LAUNCH_REDIRECT_ON_CONTAINER);
+
         Intent intent = new Intent();
         intent.setComponent(mRouterActivity);
-
-        int launchDisplayId = getLogicalDisplayId(containerName);
-        if (DBG) {
-            Slogf.d(TAG, "Launch activity %s on %d", launchIntent.getComponent(), launchDisplayId);
-        }
-        if (launchDisplayId == INVALID_DISPLAY) {
-            return null;
-        }
-
-        launchIntent.removeExtra(LAUNCH_REDIRECT_ON_CONTAINER);
         intent.putExtra(LAUNCH_ACTIVITY, launchIntent);
-        if (launchOptions.getOptions() != null) {
-            intent.putExtra(LAUNCH_ACTIVITY_OPTIONS, launchOptions.getOptions().toBundle());
+        intent.putExtra(LAUNCH_CONTAINER_FOR_REDIRECTED_LAUNCH, containerName);
+
+        // Forward the launch options if present
+        if (launchOptions != null) {
+            intent.putExtra(LAUNCH_ACTIVITY_OPTIONS, launchOptions.toBundle());
         }
-        intent.putExtra(LAUNCH_ACTIVITY_DISPLAY_ID, launchDisplayId);
+
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return ActivityInterceptResultWrapper.create(intent, launchOptions.getOptions());
+        return new ActivityInterceptorCallback.ActivityInterceptResult(intent, launchOptions);
     }
 
-    /**
-     * Retrieves the root task token associated with the specified container name.
-     *
-     * <p>This method searches for a root task associated with the given {@code containerName}.
-     * If a matching root task is found, its token is returned.
-     *
-     * <p>If no root task is found with the provided {@code containerName}, this method returns
-     * {@code null}. A {@code null} return value indicates that no root task exists with the
-     * specified container name.
-     */
-    private IBinder getLaunchRootTaskToken(String containerName) {
-        synchronized (mLock) {
-            int keyIndex = mRootTaskNameToRootTaskMap.indexOfKey(containerName);
-            if (keyIndex >= 0) {
-                return mRootTaskNameToRootTaskMap.valueAt(keyIndex);
-            }
-            return null;
-        }
-    }
-
-    private boolean ensureAccessPrivateDisplayIdPermission(ActivityInterceptorInfoWrapper info) {
+    private boolean ensureAccessPrivateDisplayIdPermission(
+            ActivityInterceptorCallback.ActivityInterceptorInfo info) {
         int callingPid = info.getCallingPid();
         int callingUid = info.getCallingUid();
         boolean hasPermission = (mContext.checkPermission(PERMISSION_ACCESS_PRIVATE_DISPLAY_ID,
@@ -224,79 +192,6 @@ public final class CarLaunchRedirectActivityInterceptor implements
             return false;
         }
         return true;
-    }
-
-    /**
-     * Updates {@code mRootTaskNameToRootTaskMap} with root task information that appeared.
-     *
-     * @param name          name of the root task.
-     * @param rootTaskToken the binder token of the root task which appeared.
-     */
-    public void onRootTaskAppeared(String name, IBinder rootTaskToken) {
-        try {
-            beginTraceSection(
-                    "CarLaunchRedirectActivityInterceptor-onRootTaskAppeared: " + rootTaskToken);
-            synchronized (mLock) {
-                if (rootTaskToken == null) {
-                    Slogf.d(TAG, "The root task token is null.");
-                    return;
-                }
-                mRootTaskNameToRootTaskMap.put(name, rootTaskToken);
-                updateRootTaskInformationInKnownRootTasks(rootTaskToken);
-            }
-        } finally {
-            Trace.endSection();
-        }
-    }
-
-    /**
-     * Updates {@code mRootTaskNameToRootTaskMap} with root task information that vanished.
-     *
-     * @param name name of the root task which vanished.
-     */
-    public void onRootTaskVanished(String name) {
-        try {
-            beginTraceSection("CarLaunchRedirectActivityInterceptor-onRootTaskVanished: " + name);
-            synchronized (mLock) {
-                if (name.isEmpty()) {
-                    Slogf.d(TAG, "The name of the root task is empty.");
-                    return;
-                }
-                IBinder rootTaskToken = mRootTaskNameToRootTaskMap.get(name);
-                mRootTaskNameToRootTaskMap.remove(name);
-                mKnownRootTasks.remove(rootTaskToken);
-            }
-        } finally {
-            Trace.endSection();
-        }
-    }
-
-    @GuardedBy("mLock")
-    private void updateRootTaskInformationInKnownRootTasks(IBinder rootTaskToken) {
-        if (!mKnownRootTasks.contains(rootTaskToken)) {
-            // Seeing the token for the first time, set the listener
-            removeRootTaskTokenOnDeath(rootTaskToken);
-            mKnownRootTasks.add(rootTaskToken);
-        }
-    }
-
-    private void removeRootTaskTokenOnDeath(IBinder rootTaskToken) {
-        try {
-            rootTaskToken.linkToDeath(() -> removeRootTaskToken(rootTaskToken), /* flags= */ 0);
-        } catch (RemoteException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void removeRootTaskToken(IBinder rootTaskToken) {
-        synchronized (mLock) {
-            mKnownRootTasks.remove(rootTaskToken);
-        }
-    }
-
-    private void beginTraceSection(String sectionName) {
-        // Traces can only have max 127 characters
-        Trace.beginSection(sectionName.substring(0, Math.min(sectionName.length(), 127)));
     }
 
     private boolean isAllowlistedApplication(String packageName) {
@@ -346,19 +241,5 @@ public final class CarLaunchRedirectActivityInterceptor implements
             return routerActivity;
         }
         return null;
-    }
-
-    private int getLogicalDisplayId(String uniqueDisplayName) {
-        if (mDisplayManager == null) {
-            Slogf.e(TAG, "DisplayManager is null");
-            return INVALID_DISPLAY;
-        }
-        for (Display display : mDisplayManager.getDisplays()) {
-            String displayName = DisplayHelper.getUniqueId(display);
-            if (Objects.equals(displayName, uniqueDisplayName)) {
-                return display.getDisplayId();
-            }
-        }
-        return INVALID_DISPLAY;
     }
 }

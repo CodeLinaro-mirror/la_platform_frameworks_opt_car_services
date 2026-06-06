@@ -17,22 +17,23 @@ java_library {
     name: "car-frameworks-service-module",
     installable: true,
     libs: [
-            "android.car",
-            "android.car.builtin.stubs.module_lib",
-            "car-frameworks-service.stubs.module_lib",
-            "framework-annotations-lib",
-            "framework-permission-s.stubs.module_lib"
+        "android.car",
+        "android.car.builtin.stubs.module_lib",
+        "car-frameworks-service.stubs.module_lib",
+        "framework-annotations-lib",
+        "framework-permission-s.stubs.module_lib",
     ],
     srcs: [
         ":car-frameworks-updatable-service-sources",
     ],
-
+    static_libs: [
+        "com.android.window.flags.window-aconfig-java",
+    ],
     sdk_version: "module_current",
     // TODO(b/288271411): enable it when car mainline module is supported
     // min_sdk_version: "33",
     apex_available: [
         "//apex_available:platform",
-        "com.android.car.framework"
+        "com.android.car.framework",
     ],
 }
-

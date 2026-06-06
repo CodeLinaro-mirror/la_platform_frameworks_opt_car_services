@@ -25,14 +25,15 @@ import static android.window.DisplayAreaOrganizer.FEATURE_DEFAULT_TASK_CONTAINER
 import static android.window.DisplayAreaOrganizer.FEATURE_IME_PLACEHOLDER;
 import static android.window.DisplayAreaOrganizer.FEATURE_VENDOR_FIRST;
 
+import android.annotation.Hide;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Provider for platform-default car display area policy for reference design.
- *
- * @hide
  */
+@Hide
 public class CarDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider {
 
     /**
@@ -74,7 +75,7 @@ public class CarDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider 
 
     @Override
     public DisplayAreaPolicy instantiate(WindowManagerService wmService, DisplayContent content,
-            RootDisplayArea root, DisplayArea.Tokens imeContainer) {
+            RootDisplayArea root, ImeContainer imeContainer) {
 
         if (!content.isDefaultDisplay) {
             return new DisplayAreaPolicy.DefaultProvider().instantiate(wmService, content, root,

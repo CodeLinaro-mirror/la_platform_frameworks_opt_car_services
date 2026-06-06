@@ -22,6 +22,7 @@ import static java.lang.annotation.ElementType.METHOD;
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
+import android.annotation.Hide;
 import android.car.builtin.annotation.PlatformVersion;
 
 import java.lang.annotation.Retention;
@@ -31,9 +32,8 @@ import java.lang.annotation.Target;
  * Defines in which version of platform this method / type / field was added.
  *
  * <p>Annotation should be used for APIs exposed to CarService module by {@code android.car.builtin}
- *
- * @hide
  */
+@Hide
 @Retention(RUNTIME)
 @Target({ANNOTATION_TYPE, FIELD, TYPE, METHOD})
 public @interface AddedIn {

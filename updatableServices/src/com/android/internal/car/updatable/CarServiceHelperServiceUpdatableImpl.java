@@ -22,6 +22,8 @@ import static com.android.car.internal.common.CommonConstants.USER_LIFECYCLE_EVE
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.UserIdInt;
+import android.app.ActivityManager;
 import android.car.ICar;
 import android.car.ICarResultReceiver;
 import android.car.builtin.os.UserManagerHelper;
@@ -32,7 +34,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.hardware.display.DisplayManager;
-import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -51,21 +52,12 @@ import com.android.internal.annotations.Keep;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.car.CarServiceHelperInterface;
 import com.android.internal.car.CarServiceHelperServiceUpdatable;
-import com.android.server.wm.CarActivityInterceptorInterface;
-import com.android.server.wm.CarActivityInterceptorUpdatableImpl;
-import com.android.server.wm.CarDisplayCompatActivityInterceptor;
-import com.android.server.wm.CarDisplayCompatScaleProviderInterface;
-import com.android.server.wm.CarDisplayCompatScaleProviderUpdatableImpl;
-import com.android.server.wm.CarLaunchParamsModifierInterface;
-import com.android.server.wm.CarLaunchParamsModifierUpdatable;
-import com.android.server.wm.CarLaunchParamsModifierUpdatableImpl;
-import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
-import com.android.server.wm.MediaTemplateActivityInterceptorForSuspension;
 
 import java.io.File;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 
@@ -128,12 +120,6 @@ public final class CarServiceHelperServiceUpdatableImpl
 
     private final CarServiceHelperInterface mCarServiceHelperInterface;
 
-    private final CarLaunchParamsModifierUpdatableImpl mCarLaunchParamsModifierUpdatable;
-    private final CarActivityInterceptorUpdatableImpl mCarActivityInterceptorUpdatable;
-    private final CarLaunchRedirectActivityInterceptor
-            mCarLaunchRedirectActivityInterceptor;
-    private CarDisplayCompatScaleProviderUpdatableImpl mCarDisplayCompatScaleProviderUpdatable;
-
     private ExtraDisplayMonitor mExtraDisplayMonitor;
 
     /**
@@ -147,30 +133,6 @@ public final class CarServiceHelperServiceUpdatableImpl
         mHandler = new Handler(mHandlerThread.getLooper());
         mCarServiceHelperInterface = (CarServiceHelperInterface) interfaces
                 .get(CarServiceHelperInterface.class.getSimpleName());
-        mCarActivityInterceptorUpdatable = new CarActivityInterceptorUpdatableImpl(
-                mContext,
-                (CarActivityInterceptorInterface) interfaces
-                        .get(CarActivityInterceptorInterface.class.getSimpleName()));
-        mCarDisplayCompatScaleProviderUpdatable =
-                new CarDisplayCompatScaleProviderUpdatableImpl(
-                    mContext,
-                    (CarDisplayCompatScaleProviderInterface) interfaces
-                            .get(CarDisplayCompatScaleProviderInterface.class.getSimpleName()));
-        mCarLaunchParamsModifierUpdatable = new CarLaunchParamsModifierUpdatableImpl(
-                (CarLaunchParamsModifierInterface) interfaces.get(
-                        CarLaunchParamsModifierInterface.class.getSimpleName()),
-                mCarDisplayCompatScaleProviderUpdatable);
-        // Interceptor for the launch of suspended media apps
-        mCarActivityInterceptorUpdatable.registerInterceptor(/* index = */ 0,
-                new MediaTemplateActivityInterceptorForSuspension());
-        mCarActivityInterceptorUpdatable.registerInterceptor(/* index = */ 1,
-                new CarDisplayCompatActivityInterceptor(context,
-                       mCarDisplayCompatScaleProviderUpdatable));
-        // Interceptor for redirecting launch on a private display or a root task
-        mCarLaunchRedirectActivityInterceptor =
-                new CarLaunchRedirectActivityInterceptor(context);
-        mCarActivityInterceptorUpdatable.registerInterceptor(/* index = */ 2,
-                mCarLaunchRedirectActivityInterceptor);
         // carServiceProxy is Nullable because it is not possible to construct carServiceProxy with
         // "this" object in the previous constructor as CarServiceHelperServiceUpdatableImpl has
         // not been fully constructed.
@@ -231,22 +193,6 @@ public final class CarServiceHelperServiceUpdatableImpl
     }
 
     @Override
-    public CarLaunchParamsModifierUpdatable getCarLaunchParamsModifierUpdatable() {
-        return mCarLaunchParamsModifierUpdatable;
-    }
-
-    @Override
-    public CarActivityInterceptorUpdatableImpl getCarActivityInterceptorUpdatable() {
-        return mCarActivityInterceptorUpdatable;
-    }
-
-    @Override
-    public CarDisplayCompatScaleProviderUpdatableImpl
-            getCarDisplayCompatScaleProviderUpdatable() {
-        return mCarDisplayCompatScaleProviderUpdatable;
-    }
-
-    @Override
     public void notifyFocusChanged(int pid, int uid) {
         mCarServiceProxy.notifyFocusChanged(pid, uid);
     }
@@ -289,7 +235,10 @@ public final class CarServiceHelperServiceUpdatableImpl
         boolean restartOnServiceCrash = SystemProperties.getBoolean(PROP_RESTART_RUNTIME, false);
         mHandler.removeCallbacks(mCallbackForCarServiceUnresponsiveness);
 
-        mCarServiceHelperInterface.dumpServiceStacks();
+        // Run dumpServiceStacks in a separate thread to avoid block.
+        CompletableFuture.runAsync(() -> {
+            mCarServiceHelperInterface.dumpServiceStacks();
+        });
 
         synchronized (mLock) {
             mIsCarServiceConnected = false;
@@ -365,7 +314,6 @@ public final class CarServiceHelperServiceUpdatableImpl
                 // TODO: b/341156326 - Consider how to handle OverlayDisplay for passengers.
                 mExtraDisplayMonitor.handleCurrentUserSwitching(userTo.getIdentifier());
             }
-            mCarDisplayCompatScaleProviderUpdatable.handleCurrentUserSwitching(userTo);
         }
     }
 
@@ -389,9 +337,6 @@ public final class CarServiceHelperServiceUpdatableImpl
 
         IndentingPrintWriter pw = new IndentingPrintWriter(writer);
         mCarServiceProxy.dump(pw);
-        mCarLaunchParamsModifierUpdatable.dump(pw);
-        mCarActivityInterceptorUpdatable.dump(pw);
-        mCarDisplayCompatScaleProviderUpdatable.dump(pw);
     }
 
     @VisibleForTesting
@@ -399,35 +344,46 @@ public final class CarServiceHelperServiceUpdatableImpl
 
         @Override
         public void setDisplayAllowlistForUser(int userId, int[] displayIds) {
-            mCarLaunchParamsModifierUpdatable.setDisplayAllowListForUser(userId, displayIds);
+            mCarServiceHelperInterface.setDisplayAllowlistForUser(userId, displayIds);
         }
 
         @Override
         public void setPassengerDisplays(int[] displayIdsForPassenger) {
-            mCarLaunchParamsModifierUpdatable.setPassengerDisplays(displayIdsForPassenger);
+            mCarServiceHelperInterface.setPassengerDisplays(displayIdsForPassenger);
         }
 
         @Override
         public int setPersistentActivity(ComponentName activity, int displayId, int featureId) {
-            return mCarLaunchParamsModifierUpdatable.setPersistentActivity(
+            return mCarServiceHelperInterface.setPersistentActivity(
                     activity, displayId, featureId);
         }
 
         @Override
         public void setPersistentActivitiesOnRootTask(@NonNull List<ComponentName> activities,
                 IBinder rootTaskToken) {
-            mCarActivityInterceptorUpdatable.setPersistentActivityOnRootTask(activities,
+            mCarServiceHelperInterface.setPersistentActivitiesOnRootTask(activities,
                     rootTaskToken);
         }
 
         @Override
+        public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
+                IBinder token) {
+            mCarServiceHelperInterface.onRootTaskCreated(name, token);
+        }
+
+        @Override
         public void onRootTaskAppeared(String name, IBinder rootTaskToken) {
-            mCarLaunchRedirectActivityInterceptor.onRootTaskAppeared(name, rootTaskToken);
+            mCarServiceHelperInterface.onRootTaskAppeared(name, rootTaskToken);
         }
 
         @Override
         public void onRootTaskVanished(String name) {
-            mCarLaunchRedirectActivityInterceptor.onRootTaskVanished(name);
+            mCarServiceHelperInterface.onRootTaskVanished(name);
+        }
+
+        @Override
+        public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int behavior) {
+            mCarServiceHelperInterface.setLaunchBehaviorForRootTask(rootTaskToken, behavior);
         }
 
         @Override
@@ -491,24 +447,39 @@ public final class CarServiceHelperServiceUpdatableImpl
             return mCarServiceHelperInterface.fetchAidlVhalPid();
         }
 
+        /**
+         * @deprecated use
+         * {@link com.android.internal.car.updatable.CarServiceHelperServiceUpdatableImpl.ICarServiceHelperImpl#requiresDisplayCompatForUser(String, int)}
+         * instead.
+         */
+        @Deprecated
         @Override
         public boolean requiresDisplayCompat(String packageName) {
-            return mCarDisplayCompatScaleProviderUpdatable.requiresDisplayCompat(packageName,
-                    Binder.getCallingUserHandle().getIdentifier());
+            return false;
         }
 
         @Override
         public boolean requiresDisplayCompatForUser(String packageName, int userId) {
-            return mCarDisplayCompatScaleProviderUpdatable.requiresDisplayCompat(packageName,
+            return mCarServiceHelperInterface.requiresDisplayCompat(packageName,
                     userId);
+        }
+
+        @Override
+        public float getDensityScaleFactor(String packageName, int userId, int displayId) {
+            return mCarServiceHelperInterface.getDensityScaleFactor(packageName,
+                    userId, displayId);
+        }
+
+        @Override
+        public void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
+                int displayId,
+                float densityScaleFactor) {
+            mCarServiceHelperInterface.setDensityScaleFactor(packageName,
+                    userId, displayId, densityScaleFactor);
         }
     }
 
-    @VisibleForTesting
-    void setCarDisplayCompatScaleProviderUpdatableImpl(
-            CarDisplayCompatScaleProviderUpdatableImpl carDisplayCompatScaleProviderUpdatableImpl) {
-        mCarDisplayCompatScaleProviderUpdatable = carDisplayCompatScaleProviderUpdatableImpl;
-    }
+
 
     private final class CarServiceConnectedCallback extends ICarResultReceiver.Stub {
         @Override

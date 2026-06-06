@@ -19,13 +19,15 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
 import android.annotation.UserIdInt;
+import android.content.ComponentName;
+import android.os.IBinder;
 import android.os.UserHandle;
 
 import java.io.File;
+import java.util.List;
 
 /**
  * Interface implemented by CarServiceHelperService.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarServiceHelperInterface {
@@ -98,4 +100,53 @@ public interface CarServiceHelperInterface {
      * On error, returns {@link com.android.car.internal.common.CommonConstants#INVALID_PID}.
      */
     int fetchAidlVhalPid();
+
+    public void onRootTaskCreated(String name, IBinder rootTaskToken);
+
+    public void onRootTaskAppeared(String name, IBinder rootTaskToken);
+
+    public void onRootTaskVanished(String name);
+
+    /**
+     * This method is used to scale the height/width/density of a given package.
+     * This is called before initialization of the application context therefore the app will have
+     * no idea about the real width/height/density of the device.
+     *
+     * @param packageName package name of the running application
+     * @param userId user id that is running the application
+     * @return scaling factor for the given package name. return null if package was not handled.
+     */
+    @Nullable
+    android.content.res.CompatScaleWrapper getCompatScaleForUser(@NonNull String packageName,
+            @UserIdInt int userId);
+
+    /**
+     * @param packageName package name of the running application
+     * @param userId user id that the package is installed for
+     * @return true if package requires launching in automotive compatibility mode
+     */
+    boolean requiresDisplayCompat(@NonNull String packageName, @UserIdInt int userId);
+
+    /**
+     * Returns the density scale factor for a given package, user, and display.
+     */
+    float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId, int displayId);
+
+    /**
+     * Sets the density scale factor for a given package, user, and display.
+     */
+    void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId, int displayId,
+            float densityScaleFactor);
+
+    public void setDisplayAllowlistForUser(int userId, int[] displayIds);
+
+    public void setPassengerDisplays(int[] displayIdsForPassenger);
+
+    public int setPersistentActivity(ComponentName activity, int displayId, int featureId);
+
+    public void setPersistentActivitiesOnRootTask(
+            @NonNull List<ComponentName> activities,
+            IBinder rootTaskToken);
+
+    public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int behavior);
 }

@@ -21,18 +21,12 @@ import android.annotation.SystemApi;
 import android.os.Bundle;
 import android.os.UserHandle;
 
-import com.android.server.wm.CarActivityInterceptorUpdatable;
-import com.android.server.wm.CarDisplayCompatScaleProviderUpdatable;
-import com.android.server.wm.CarLaunchParamsModifierUpdatable;
-
 import java.io.PrintWriter;
 import java.util.function.BiConsumer;
 
 /**
  * Contains calls from CarServiceHelperService (which is a built-in class) to
  * CarServiceHelperServiceUpdatableImpl (which is a updatable class as part of car-module).
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public interface CarServiceHelperServiceUpdatable {
@@ -47,15 +41,6 @@ public interface CarServiceHelperServiceUpdatable {
             @NonNull UserHandle userTo);
 
     void onFactoryReset(@NonNull BiConsumer<Integer, Bundle> processFactoryReset);
-
-    CarLaunchParamsModifierUpdatable getCarLaunchParamsModifierUpdatable();
-
-    CarActivityInterceptorUpdatable getCarActivityInterceptorUpdatable();
-
-    /**
-     * @return updatable implemtantion of CarDisplayCompatScaleProvider
-     */
-    CarDisplayCompatScaleProviderUpdatable getCarDisplayCompatScaleProviderUpdatable();
 
     /**
      * Notifies CarService that a Window focus is changed.

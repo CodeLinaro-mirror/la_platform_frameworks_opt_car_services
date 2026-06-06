@@ -19,8 +19,8 @@ package com.android.server.wm;
 import static android.car.media.CarMediaIntents.ACTION_MEDIA_TEMPLATE;
 import static android.car.media.CarMediaIntents.EXTRA_MEDIA_COMPONENT;
 
+import android.annotation.Hide;
 import android.annotation.Nullable;
-import android.annotation.SystemApi;
 import android.app.ActivityOptions;
 import android.car.feature.Flags;
 import android.content.ComponentName;
@@ -36,12 +36,10 @@ import java.util.regex.Pattern;
 
 /**
  * This class handles interception of suspended templated media apps.
- *
- * @hide
  */
-@SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+@Hide
 public final class MediaTemplateActivityInterceptorForSuspension
-        implements CarActivityInterceptorUpdatable {
+        implements ActivityInterceptorCallback {
     private static final String MEDIA_TEMPLATE_REGEX =
             "androidx\\.car\\.app\\.mediaextensions\\.action\\.MEDIA_TEMPLATE_V.+";
     private static final Pattern MEDIA_TEMPLATE_ACTION_PATTERN =
@@ -55,8 +53,8 @@ public final class MediaTemplateActivityInterceptorForSuspension
 
     @Nullable
     @Override
-    public ActivityInterceptResultWrapper onInterceptActivityLaunch(
-            ActivityInterceptorInfoWrapper info) {
+    public ActivityInterceptorCallback.ActivityInterceptResult onInterceptActivityLaunch(
+            ActivityInterceptorCallback.ActivityInterceptorInfo info) {
         if (!Flags.carMediaAppsSuspension()) {
             return null;
         }
@@ -88,7 +86,8 @@ public final class MediaTemplateActivityInterceptorForSuspension
         );
         // SuspendedAppActivity should be launched with the default options, the calling activity
         // options should not affect the default dialog.
-        return ActivityInterceptResultWrapper.create(intent, ActivityOptions.makeBasic());
+        return new ActivityInterceptorCallback.ActivityInterceptResult(intent,
+                ActivityOptions.makeBasic());
     }
 
     private static boolean isActionMediaTemplate(@Nullable String action) {
