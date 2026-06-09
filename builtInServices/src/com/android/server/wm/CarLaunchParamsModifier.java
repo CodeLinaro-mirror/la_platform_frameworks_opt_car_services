@@ -41,6 +41,8 @@ import android.view.Display;
 import com.android.car.internal.dep.Trace;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.server.wm.LaunchParamsController.DefaultLaunchParamsModifier;
+import com.android.server.wm.LaunchParamsController.LaunchParams;
 import com.android.window.flags.Flags;
 
 import java.util.ArrayList;
@@ -86,7 +88,7 @@ import java.util.List;
   * to declare in which layout phase the handler should execute.</p>
  */
 @Hide
-public final class CarLaunchParamsModifier implements LaunchParamsController.LaunchParamsModifier {
+public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
     private static final String TAG = CarLaunchParamsModifier.class.getSimpleName();
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);
     private static final int USER_NULL = -10000;
@@ -202,20 +204,31 @@ public final class CarLaunchParamsModifier implements LaunchParamsController.Lau
     @Result
     public int onCalculate(@Nullable Task task, @Nullable ActivityInfo.WindowLayout layout,
             @Nullable ActivityRecord activity, @Nullable ActivityRecord source,
-            ActivityOptions options, @Nullable ActivityStarter.Request request, int phase,
-            LaunchParamsController.LaunchParams currentParams,
-            LaunchParamsController.LaunchParams outParams) {
+            @Nullable ActivityOptions options, @Nullable ActivityStarter.Request request,
+            @Phase int phase, LaunchParams currentParams, LaunchParams outParams) {
         Trace.beginSection("CarLaunchParamsModifier-calculate");
+        initLogBuilder("CarLaunchParamsModifier", phase, task, activity);
+        final int result = calculate(task, layout, activity, source, options, request, phase,
+                currentParams, outParams);
+        mResult = result;
+        outputLog();
+        Trace.endSection();
+        return result;
+    }
 
+    @Result
+    private int calculate(@Nullable Task task, @Nullable ActivityInfo.WindowLayout layout,
+            @Nullable ActivityRecord activity, @Nullable ActivityRecord source,
+            @Nullable ActivityOptions options, @Nullable ActivityStarter.Request request,
+            @Phase int phase, LaunchParams currentParams, LaunchParams outParams) {
         int launchUserId = mResolver.resolveUserId(task, activity, request);
         if (launchUserId == USER_NULL) {
             Slogf.w(TAG, "onCalculate, cannot decide user");
-            Trace.endSection();
             return RESULT_SKIP;
         }
 
-        TaskDisplayArea resolvedOriginalDisplayArea = mResolver
-                .resolveOriginalDisplayArea(launchUserId, options, source, currentParams);
+        TaskDisplayArea resolvedOriginalDisplayArea = mResolver.resolveOriginalDisplayArea(
+                launchUserId, options, source, currentParams, this::appendLog);
 
         CarLaunchRequestContext context = new CarLaunchRequestContext(
                 task, layout, activity, source, options, request, currentParams,
@@ -259,7 +272,6 @@ public final class CarLaunchParamsModifier implements LaunchParamsController.Lau
         } else {
             result = RESULT_SKIP;
         }
-        Trace.endSection();
         return result;
     }
 

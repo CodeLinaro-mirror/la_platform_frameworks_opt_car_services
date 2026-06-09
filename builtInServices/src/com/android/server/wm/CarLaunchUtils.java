@@ -195,4 +195,8 @@ public final class CarLaunchUtils {
         }
         return Display.INVALID_DISPLAY;
     }
+
+    ActivityTaskSupervisor getTaskSupervisor() {
+        return mAtm.mTaskSupervisor;
+    }
 }
