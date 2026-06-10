@@ -36,26 +36,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.testng.Assert.assertThrows;
 
-import android.app.role.RoleManager;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import java.util.ArrayList;
 import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.ActivityTaskManager;
+import android.app.role.RoleManager;
 import android.car.app.CarActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.os.IBinder;
@@ -76,8 +73,6 @@ import com.android.server.display.color.ColorDisplayService;
 import com.android.server.input.InputManagerService;
 import com.android.server.pm.UserManagerInternal;
 import com.android.server.policy.WindowManagerPolicy;
-import com.android.server.wm.DisplayWindowSettingsProvider;
-import com.android.server.wm.WindowManagerServiceTestSupport;
 import com.android.window.flags.Flags;
 
 import org.junit.After;
@@ -90,6 +85,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
@@ -1382,6 +1378,62 @@ public class CarLaunchParamsModifierTest {
 
         assertThat(result).isEqualTo(TaskLaunchParamsModifier.RESULT_DONE);
         assertThat(mOutParams.mPreferredRootTask).isEqualTo(mSourceRootTask);
+    }
+
+    @Test
+    public void testTaskRouting_displayChanged_preferredRootTaskIsDescendant_appliesRootTask() {
+        mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
+        mModifier.setPassengerDisplays(
+                new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
+        int passengerUserId = 100;
+        mModifier.setDisplayAllowListForUser(passengerUserId,
+                new int[]{PASSENGER_DISPLAY_ID_10});
+
+        mTask.mUserId = passengerUserId;
+        when(mMockTask.getUserId()).thenReturn(passengerUserId);
+
+        mCurrentParams.mPreferredTaskDisplayArea = mDisplayArea0ForDriver;
+
+        mModifier.setLaunchBehaviorForRootTask(mSourceRootTaskToken,
+                CarActivityManager.LAUNCH_BEHAVIOR_REPARENT_TO_SOURCE_ROOT_TASK);
+
+        when(mSourceRootTask.isDescendantOf(mDisplayArea10ForPassenger)).thenReturn(true);
+
+        int result = mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null,
+                PHASE_BOUNDS, mCurrentParams, mOutParams);
+
+        assertThat(result).isEqualTo(LaunchParamsController.LaunchParamsModifier.RESULT_DONE);
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea10ForPassenger);
+        assertThat(mOutParams.mPreferredRootTask).isEqualTo(mSourceRootTask);
+    }
+
+    @Test
+    public void testTaskRouting_displayChanged_preferredRootTaskNotDescendant_ignoresRootTask() {
+        mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
+        mModifier.setPassengerDisplays(
+                new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
+        int passengerUserId = 100;
+        mModifier.setDisplayAllowListForUser(passengerUserId,
+                new int[]{PASSENGER_DISPLAY_ID_10});
+
+        mTask.mUserId = passengerUserId;
+        when(mMockTask.getUserId()).thenReturn(passengerUserId);
+
+        mCurrentParams.mPreferredTaskDisplayArea = mDisplayArea0ForDriver;
+
+        mModifier.setLaunchBehaviorForRootTask(mSourceRootTaskToken,
+                CarActivityManager.LAUNCH_BEHAVIOR_REPARENT_TO_SOURCE_ROOT_TASK);
+
+        when(mSourceRootTask.isDescendantOf(mDisplayArea10ForPassenger)).thenReturn(false);
+
+        int result = mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null,
+                PHASE_BOUNDS, mCurrentParams, mOutParams);
+
+        assertThat(result).isEqualTo(LaunchParamsController.LaunchParamsModifier.RESULT_DONE);
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea10ForPassenger);
+        assertThat(mOutParams.mPreferredRootTask).isNull();
     }
 }
 
