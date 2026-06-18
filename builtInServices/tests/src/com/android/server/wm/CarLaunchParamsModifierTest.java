@@ -260,6 +260,10 @@ public class CarLaunchParamsModifierTest {
                 mActivityTaskManagerService, mock(DisplayWindowSettingsProvider.class),
                 new SurfaceControl.Transaction(), new SurfaceControl.Builder(),
                 mAppCompatConfiguration);
+        // WindowManagerService constructor would new RootWindowContainer, RootWindowContainer
+        // constructor would update the mRootWindowContainer field in ActivityTaskSupervisor
+        // to point to itself. Therefore, we need to replace it here to use the mock for testing.
+        mActivityTaskSupervisor.mRootWindowContainer = mRootWindowContainer;
 
         mActivityTaskManagerService.mWindowManager = mWindowManagerService;
         mRootWindowContainer.mWindowManager = mWindowManagerService;

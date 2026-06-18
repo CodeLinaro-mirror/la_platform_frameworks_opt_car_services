@@ -16,12 +16,18 @@
 
 package com.android.server.wm;
 
+import static com.android.server.wm.LaunchParamsUtil.getDisplayAreaFromCurrentParams;
+import static com.android.server.wm.LaunchParamsUtil.getDisplayAreaFromOption;
+import static com.android.server.wm.LaunchParamsUtil.getDisplayAreaFromSource;
+import static com.android.server.wm.LaunchParamsUtil.getDisplayFromCaller;
+import static com.android.server.wm.LaunchParamsUtil.getDisplayFromOption;
+
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
-import android.view.Display;
-import android.window.WindowContainerToken;
+
+import java.util.function.Consumer;
 
 @Hide
 public class CarLaunchUserAndDisplayResolver {
@@ -47,36 +53,45 @@ public class CarLaunchUserAndDisplayResolver {
     @Nullable
     public TaskDisplayArea resolveOriginalDisplayArea(int launchUserId,
             @Nullable ActivityOptions options, @Nullable ActivityRecord source,
-            @NonNull LaunchParamsController.LaunchParams currentParams) {
-        TaskDisplayArea originalDisplayArea = currentParams.mPreferredTaskDisplayArea;
-
-        if (originalDisplayArea == null && options != null) {
-            WindowContainerToken daToken = options.getLaunchTaskDisplayArea();
-            if (daToken != null) {
-                originalDisplayArea = (TaskDisplayArea) WindowContainer.fromBinder(
-                        daToken.asBinder());
-            }
-            if (originalDisplayArea == null) {
-                originalDisplayArea = mLaunchUtils.getDefaultTaskDisplayAreaOnDisplay(
-                        options.getLaunchDisplayId());
-            }
-        }
-        if (originalDisplayArea == null && source != null) {
-            TaskDisplayArea sourceDisplayArea = source.getDisplayArea();
-            int sourceDisplayId = sourceDisplayArea == null
-                    ? Display.INVALID_DISPLAY : sourceDisplayArea.getDisplayId();
-            if (launchUserId == mDisplayTopology.getUserForDisplay(sourceDisplayId)) {
-                originalDisplayArea = sourceDisplayArea;
-            }
-        }
-        if (originalDisplayArea == null && options != null) {
-            int callerDisplayId = options.getCallerDisplayId();
-            if (launchUserId == mDisplayTopology.getUserForDisplay(callerDisplayId)) {
-                originalDisplayArea = mLaunchUtils.getDefaultTaskDisplayAreaOnDisplay(
-                        callerDisplayId);
-            }
+            @NonNull LaunchParamsController.LaunchParams currentParams,
+            @NonNull Consumer<String> logger) {
+        TaskDisplayArea displayArea = getDisplayAreaFromCurrentParams(currentParams);
+        if (displayArea != null) {
+            logger.accept("display-area-from-current-params=" + displayArea);
+            return displayArea;
         }
 
-        return originalDisplayArea;
+        displayArea = getDisplayAreaFromOption(options);
+        if (displayArea != null) {
+            logger.accept("display-area-token-from-option=" + displayArea);
+            return displayArea;
+        }
+
+        final ActivityTaskSupervisor supervisor = mLaunchUtils.getTaskSupervisor();
+        displayArea = getDisplayFromOption(supervisor, options);
+        if (displayArea != null) {
+            logger.accept("display-from-option=" + options.getLaunchDisplayId());
+            return displayArea;
+        }
+
+        displayArea = getDisplayAreaFromSource(source, /* task= */ null);
+        if (isDisplayOwnedByUser(displayArea, launchUserId)) {
+            logger.accept("display-area-from-user-" + launchUserId
+                    + "-source=" + displayArea);
+            return displayArea;
+        }
+
+        displayArea = getDisplayFromCaller(supervisor, options);
+        if (isDisplayOwnedByUser(displayArea, launchUserId)) {
+            logger.accept("display-from-user-" + launchUserId + "-caller=" + displayArea);
+            return displayArea;
+        }
+
+        return null;
+    }
+
+    private boolean isDisplayOwnedByUser(@Nullable TaskDisplayArea displayArea, int userId) {
+        return displayArea != null
+                && userId == mDisplayTopology.getUserForDisplay(displayArea.getDisplayId());
     }
 }
