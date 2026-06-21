@@ -386,9 +386,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
      */
     public float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
             int displayId) {
-        if (!Flags.displayCompatibilityV2()) {
-            return DEFAULT_SCALE;
-        }
         long stamp = mConfigLock.readLock();
         CompatScaleWrapper compatScale;
         try {
@@ -415,9 +412,6 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
      */
     public void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
             int displayId, float densityScaleFactor) {
-        if (!Flags.displayCompatibilityV2()) {
-            return;
-        }
         long stamp = mConfigLock.writeLock();
         try {
             setCompatScaleForPackageAsUserLocked(displayId, packageName, userId,
