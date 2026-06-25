@@ -67,8 +67,8 @@ public class CarLaunchUserAndDisplayResolver {
             return displayArea;
         }
 
-        final ActivityTaskSupervisor supervisor = mLaunchUtils.getTaskSupervisor();
-        displayArea = getDisplayFromOption(supervisor, options);
+        final ActivityTaskManagerService atms = mLaunchUtils.getAtmService();
+        displayArea = getDisplayFromOption(atms, options);
         if (displayArea != null) {
             logger.accept("display-from-option=" + options.getLaunchDisplayId());
             return displayArea;
@@ -81,7 +81,7 @@ public class CarLaunchUserAndDisplayResolver {
             return displayArea;
         }
 
-        displayArea = getDisplayFromCaller(supervisor, options);
+        displayArea = getDisplayFromCaller(atms, options);
         if (isDisplayOwnedByUser(displayArea, launchUserId)) {
             logger.accept("display-from-user-" + launchUserId + "-caller=" + displayArea);
             return displayArea;
