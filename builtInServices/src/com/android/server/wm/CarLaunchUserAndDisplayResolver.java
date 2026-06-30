@@ -21,11 +21,14 @@ import static com.android.server.wm.LaunchParamsUtil.getDisplayAreaFromOption;
 import static com.android.server.wm.LaunchParamsUtil.getDisplayAreaFromSource;
 import static com.android.server.wm.LaunchParamsUtil.getDisplayFromCaller;
 import static com.android.server.wm.LaunchParamsUtil.getDisplayFromOption;
+import static com.android.server.wm.LaunchParamsUtil.getPreferredDisplayAreaFromOptions;
 
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityOptions;
+
+import com.android.window.flags.Flags;
 
 import java.util.function.Consumer;
 
@@ -55,23 +58,31 @@ public class CarLaunchUserAndDisplayResolver {
             @Nullable ActivityOptions options, @Nullable ActivityRecord source,
             @NonNull LaunchParamsController.LaunchParams currentParams,
             @NonNull Consumer<String> logger) {
-        TaskDisplayArea displayArea = getDisplayAreaFromCurrentParams(currentParams);
-        if (displayArea != null) {
-            logger.accept("display-area-from-current-params=" + displayArea);
-            return displayArea;
-        }
-
-        displayArea = getDisplayAreaFromOption(options);
-        if (displayArea != null) {
-            logger.accept("display-area-token-from-option=" + displayArea);
-            return displayArea;
-        }
-
         final ActivityTaskManagerService atms = mLaunchUtils.getAtmService();
-        displayArea = getDisplayFromOption(atms, options);
-        if (displayArea != null) {
-            logger.accept("display-from-option=" + options.getLaunchDisplayId());
-            return displayArea;
+        TaskDisplayArea displayArea;
+        if (Flags.alignDisplayAreaResolution()) {
+            displayArea = getPreferredDisplayAreaFromOptions(atms, options, logger);
+            if (displayArea != null) {
+                return displayArea;
+            }
+        } else {
+            displayArea = getDisplayAreaFromCurrentParams(currentParams);
+            if (displayArea != null) {
+                logger.accept("display-area-from-current-params=" + displayArea);
+                return displayArea;
+            }
+
+            displayArea = getDisplayAreaFromOption(options);
+            if (displayArea != null) {
+                logger.accept("display-area-token-from-option=" + displayArea);
+                return displayArea;
+            }
+
+            displayArea = getDisplayFromOption(atms, options);
+            if (displayArea != null) {
+                logger.accept("display-from-option=" + options.getLaunchDisplayId());
+                return displayArea;
+            }
         }
 
         displayArea = getDisplayAreaFromSource(source, /* task= */ null);
