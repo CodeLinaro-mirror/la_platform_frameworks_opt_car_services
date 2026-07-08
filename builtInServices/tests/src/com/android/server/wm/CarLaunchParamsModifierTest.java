@@ -937,6 +937,27 @@ public class CarLaunchParamsModifierTest {
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_ALIGN_DISPLAY_AREA_RESOLUTION)
+    public void testTaskDisplayArea_currentParamsHasDisplay_respectsOptions() {
+        mTask.mUserId = 11;
+        mModifier.setPassengerDisplays(
+                new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
+        when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
+                .thenReturn(11);
+        mCurrentParams.mPreferredTaskDisplayArea = mDisplayArea0ForDriver;
+        when(mActivityOptions.getLaunchDisplayId()).thenReturn(PASSENGER_DISPLAY_ID_11);
+
+        // ActivityOptions resolves to passenger display 11 which is the same as
+        // CarLaunchHandlerMumdPolicy resolves for this passenger.
+        // No further modifications to outParams are made, yielding a RESULT_SKIP.
+        assertThat(mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null, PHASE_DISPLAY,
+                mCurrentParams, mOutParams))
+                .isEqualTo(LaunchParamsController.LaunchParamsModifier.RESULT_SKIP);
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isNull();
+    }
+
+    @Test
     public void testWindowingMode_forPassengerActivityOptions_updatedInParams() {
         mActivityRecordActivity = mock(ActivityRecord.class);
         int userId = 108;
