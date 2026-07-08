@@ -81,6 +81,7 @@ import android.util.TimeUtils;
 import android.view.Display;
 
 import com.android.car.internal.common.UserHelperLite;
+import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.car.os.Util;
@@ -97,12 +98,11 @@ import com.android.server.pm.UserManagerInternal.UserLifecycleListener;
 import com.android.server.pm.UserManagerInternal.UserVisibilityListener;
 import com.android.server.utils.Slogf;
 import com.android.server.utils.TimingsTraceAndSlog;
-import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.server.wm.ActivityTaskManagerInternal;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
-import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarLaunchParamsModifier;
 import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
+import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarServiceHelperTaskStackRepository;
 import com.android.server.wm.MediaTemplateActivityInterceptorForSuspension;
 import com.android.server.wm.WindowManagerInternal;
@@ -589,8 +589,8 @@ public class CarServiceHelperService extends SystemService
                     continue;
                 }
 
-                if (Watchdog.HAL_INTERFACES_OF_INTEREST.contains(info.interfaceName) ||
-                        CAR_HIDL_INTERFACES_OF_INTEREST.contains(info.interfaceName)) {
+                if (Watchdog.HAL_INTERFACES_OF_INTEREST.contains(info.interfaceName)
+                        || CAR_HIDL_INTERFACES_OF_INTEREST.contains(info.interfaceName)) {
                     pids.add(info.pid);
                 }
             }
@@ -633,9 +633,9 @@ public class CarServiceHelperService extends SystemService
         addInterestingAidlPids(pids);
 
         String[] nativeStacksOfInterest = Arrays.copyOf(Watchdog.NATIVE_STACKS_OF_INTEREST,
-            Watchdog.NATIVE_STACKS_OF_INTEREST.length + CAR_NATIVE_STACKS_OF_INTEREST.length);
+                Watchdog.NATIVE_STACKS_OF_INTEREST.length + CAR_NATIVE_STACKS_OF_INTEREST.length);
         System.arraycopy(CAR_NATIVE_STACKS_OF_INTEREST, 0, nativeStacksOfInterest,
-            Watchdog.NATIVE_STACKS_OF_INTEREST.length, CAR_NATIVE_STACKS_OF_INTEREST.length);
+                Watchdog.NATIVE_STACKS_OF_INTEREST.length, CAR_NATIVE_STACKS_OF_INTEREST.length);
         int[] nativePids = Process.getPidsForCommands(nativeStacksOfInterest);
         if (nativePids != null) {
             for (int i : nativePids) {
@@ -1119,8 +1119,9 @@ public class CarServiceHelperService extends SystemService
 
                             for (int i = 0; i < processIdentifiers.size(); i++) {
                                 ProcessIdentifier processIdentifier = processIdentifiers.get(i);
-                                if (getProcessInfo(processIdentifier.pid).name
-                                        != ProcessInfo.UNKNOWN_PROCESS) {
+                                int pid = processIdentifier.pid;
+                                ProcessInfo processInfo = getProcessInfo(pid);
+                                if (processInfo.doMatch(pid, processIdentifier.startTimeMillis)) {
                                     processIdentifiersNotKilled.add(processIdentifier);
                                 }
                             }
