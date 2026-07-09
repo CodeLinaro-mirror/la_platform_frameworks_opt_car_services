@@ -86,6 +86,24 @@ final class CarDisplayCompatConfig {
     }
 
     /**
+     * Remove all scale factor entries for the given package name and user id.
+     * Used when a package is uninstalled to prevent orphaned entries in the config.
+     *
+     * @return true if any entry was removed, false otherwise.
+     */
+    public boolean removePackageForUser(@NonNull String packageName, @UserIdInt int userId) {
+        boolean removed = false;
+        for (int i = mPackageUserDisplayScaleFactorMap.size() - 1; i >= 0; i--) {
+            Key key = mPackageUserDisplayScaleFactorMap.keyAt(i);
+            if (key.mPackageName.equals(packageName) && key.mUserId == userId) {
+                mPackageUserDisplayScaleFactorMap.removeAt(i);
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    /**
      * Returns the internal data in xml format as a String.
      */
     public String dump() {
