@@ -172,6 +172,9 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
             try {
                 if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())) {
                     removeCachedRequiresDisplayCompatLocked(packageName, userId);
+                    if (mConfig.removePackageForUser(packageName, userId)) {
+                        updateSettingSecureStorageIfNeeded();
+                    }
                 } else {
                     updateStateOfPackageForUserLocked(packageName, userId);
                 }
@@ -423,6 +426,10 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
 
     /** Notifies user switching. */
     public void handleCurrentUserSwitching(UserHandle newUser) {
+        if (!Flags.displayCompatibility() || (mPackageManager != null
+                && !mPackageManager.hasSystemFeature(FEATURE_CAR_DISPLAY_COMPATIBILITY))) {
+            return;
+        }
         if (newUser.getIdentifier() == USER_NULL) {
             return;
         }
@@ -455,6 +462,10 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
     }
 
     private void initConfig() {
+        if (!Flags.displayCompatibility() || (mPackageManager != null
+                && !mPackageManager.hasSystemFeature(FEATURE_CAR_DISPLAY_COMPATIBILITY))) {
+            return;
+        }
         long stamp = mConfigLock.writeLock();
         try {
             if (!initLocalConfigFromSettingsLocked()) {
