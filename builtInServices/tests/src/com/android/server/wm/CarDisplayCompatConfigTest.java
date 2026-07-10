@@ -129,4 +129,35 @@ public class CarDisplayCompatConfigTest {
                 new CarDisplayCompatConfig.Key(DEFAULT_DISPLAY, "com.test", 10);
         assertThat(mConfig.getScaleFactor(key, NO_SCALE)).isEqualTo(0.7f);
     }
+
+    @Test
+    public void removePackageForUser_removesCorrectEntries() {
+        CarDisplayCompatConfig.Key key1 = new CarDisplayCompatConfig.Key(0, "com.test.pkg1", 10);
+        CarDisplayCompatConfig.Key key2 = new CarDisplayCompatConfig.Key(1, "com.test.pkg1", 10);
+        CarDisplayCompatConfig.Key key3 = new CarDisplayCompatConfig.Key(0, "com.test.pkg2", 10);
+        CarDisplayCompatConfig.Key key4 = new CarDisplayCompatConfig.Key(0, "com.test.pkg1", 11);
+        mConfig.setScaleFactor(key1, 0.5f);
+        mConfig.setScaleFactor(key2, 0.6f);
+        mConfig.setScaleFactor(key3, 0.7f);
+        mConfig.setScaleFactor(key4, 0.8f);
+
+        boolean removed = mConfig.removePackageForUser("com.test.pkg1", 10);
+
+        assertThat(removed).isTrue();
+        assertThat(mConfig.getScaleFactor(key1, NO_SCALE)).isEqualTo(NO_SCALE);
+        assertThat(mConfig.getScaleFactor(key2, NO_SCALE)).isEqualTo(NO_SCALE);
+        assertThat(mConfig.getScaleFactor(key3, NO_SCALE)).isEqualTo(0.7f);
+        assertThat(mConfig.getScaleFactor(key4, NO_SCALE)).isEqualTo(0.8f);
+    }
+
+    @Test
+    public void removePackageForUser_noMatchingEntry_returnsFalse() {
+        CarDisplayCompatConfig.Key key = new CarDisplayCompatConfig.Key(0, "com.test.pkg2", 10);
+        mConfig.setScaleFactor(key, 0.7f);
+
+        boolean removed = mConfig.removePackageForUser("com.test.pkg1", 10);
+
+        assertThat(removed).isFalse();
+        assertThat(mConfig.getScaleFactor(key, NO_SCALE)).isEqualTo(0.7f);
+    }
 }

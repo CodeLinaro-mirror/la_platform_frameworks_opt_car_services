@@ -172,6 +172,9 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
             try {
                 if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())) {
                     removeCachedRequiresDisplayCompatLocked(packageName, userId);
+                    if (mConfig.removePackageForUser(packageName, userId)) {
+                        updateSettingSecureStorageIfNeeded();
+                    }
                 } else {
                     updateStateOfPackageForUserLocked(packageName, userId);
                 }
