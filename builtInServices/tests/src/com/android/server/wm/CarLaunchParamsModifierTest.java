@@ -377,8 +377,13 @@ public class CarLaunchParamsModifierTest {
 
     private void assertDisplayIsAllowed(@UserIdInt int userId, Display display) {
         mTask.mUserId = userId;
-        mCurrentParams.mPreferredTaskDisplayArea = mRootWindowContainer.getDisplayContentOrCreate(
-                display.getDisplayId()).getDefaultTaskDisplayArea();
+        final int displayId = display.getDisplayId();
+        if (Flags.alignDisplayAreaResolution()) {
+            when(mActivityOptions.getLaunchDisplayId()).thenReturn(displayId);
+        } else {
+            mCurrentParams.mPreferredTaskDisplayArea = mRootWindowContainer
+                    .getDisplayContentOrCreate(displayId).getDefaultTaskDisplayArea();
+        }
         assertThat(mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
                 mActivityRecordSource, mActivityOptions, /* request= */ null , PHASE_DISPLAY,
                 mCurrentParams, mOutParams))
@@ -390,11 +395,17 @@ public class CarLaunchParamsModifierTest {
         assertThat(displayRequested.getDisplayId()).isNotEqualTo(displayAssigned.getDisplayId());
         mTask.mUserId = userId;
         when(mMockTask.getUserId()).thenReturn(userId);
-        TaskDisplayArea requestedTaskDisplayArea = mRootWindowContainer.getDisplayContentOrCreate(
-                displayRequested.getDisplayId()).getDefaultTaskDisplayArea();
-        TaskDisplayArea assignedTaskDisplayArea = mRootWindowContainer.getDisplayContentOrCreate(
-                displayAssigned.getDisplayId()).getDefaultTaskDisplayArea();
-        mCurrentParams.mPreferredTaskDisplayArea = requestedTaskDisplayArea;
+        final int requestedDisplayId = displayRequested.getDisplayId();
+        final TaskDisplayArea requestedTaskDisplayArea = mRootWindowContainer
+                .getDisplayContentOrCreate(requestedDisplayId).getDefaultTaskDisplayArea();
+        final int assignedDisplayId = displayAssigned.getDisplayId();
+        final TaskDisplayArea assignedTaskDisplayArea = mRootWindowContainer
+                .getDisplayContentOrCreate(assignedDisplayId).getDefaultTaskDisplayArea();
+        if (Flags.alignDisplayAreaResolution()) {
+            when(mActivityOptions.getLaunchDisplayId()).thenReturn(requestedDisplayId);
+        } else {
+            mCurrentParams.mPreferredTaskDisplayArea = requestedTaskDisplayArea;
+        }
         assertThat(mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
                 mActivityRecordSource, mActivityOptions, /* request= */ null, PHASE_DISPLAY,
                 mCurrentParams, mOutParams))
