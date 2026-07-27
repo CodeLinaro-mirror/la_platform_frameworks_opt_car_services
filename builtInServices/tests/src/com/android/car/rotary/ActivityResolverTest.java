@@ -28,12 +28,14 @@ import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityManager;
 
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.Condition;
 import androidx.test.uiautomator.Configurator;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject;
 import androidx.test.uiautomator.UiObjectNotFoundException;
 import androidx.test.uiautomator.UiSelector;
+import androidx.test.uiautomator.Until;
 
 import com.android.compatibility.common.util.PollingCheck;
 import com.android.compatibility.common.util.SystemUtil;
@@ -55,12 +57,11 @@ public final class ActivityResolverTest {
     private static final long POLLING_CHECK_TIMEOUT_MILLIS = 10000L;
     private static final String TRIGGER_ACTIVITY_RESOLVER_RESOURCE_ID =
             "com.google.android.car.kitchensink:id/trigger_activity_resolver";
-    private static final String DISMISS_BUTTON_RESOURCE_ID =
-            "com.google.android.car.kitchensink:id/dismiss_button";
     private static final ComponentName ROTARY_SERVICE_COMPONENT_NAME =
             ComponentName.unflattenFromString("com.android.car.rotary/.RotaryService");
 
     private static final String KITCHEN_SINK_APP = "com.google.android.car.kitchensink";
+    private static final String ACTIVITY_RESOLVER_APP = "com.android.car.activityresolver";
 
     private static final UiAutomation sUiAutomation =
             InstrumentationRegistry.getInstrumentation().getUiAutomation(
@@ -99,7 +100,10 @@ public final class ActivityResolverTest {
     }
 
     private void closeKitchenSink() throws IOException {
+        mDevice.executeShellCommand(String.format("am force-stop %s", ACTIVITY_RESOLVER_APP));
+        mDevice.wait(Until.gone(By.pkg(ACTIVITY_RESOLVER_APP)), WAIT_TIMEOUT_MS);
         mDevice.executeShellCommand(String.format("am force-stop %s", KITCHEN_SINK_APP));
+        mDevice.waitForIdle();
     }
 
     @Test
@@ -131,25 +135,35 @@ public final class ActivityResolverTest {
     public void testListItemFocusable_twoItems() throws UiObjectNotFoundException, IOException {
         assumeTrue(!hasThreeListItems());
 
-        // Press TAB key to focus first list item
+        // Use TAB to skip the hidden TabWidget and anchor focus on the action buttons.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        mDevice.waitForIdle();
+
+        // Why two DPAD_UP presses are needed: Because the action buttons are enabled in
+        // twoItems mode, the initial TAB press bypasses the list and jumps straight to
+        // the "Just once" button. We use DPAD_UP twice to reverse back up the view
+        // hierarchy and properly place focus on the first list item so we can proceed
+        // with the test actions sequentially.
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_UP);
+        mDevice.waitForIdle();
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_UP);
         UiObject listItem1 = mDevice.findObject(new UiSelector()
                 .className(android.widget.LinearLayout.class).focusable(true).instance(0));
         waitAndAssertFocused(listItem1);
 
-        mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN);
         UiObject listItem2 = mDevice.findObject(new UiSelector()
                 .className(android.widget.LinearLayout.class).focusable(true).instance(1));
         waitAndAssertFocused(listItem2);
 
-        mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN);
         UiObject justOnceButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(true).instance(0));
+                .resourceId("android:id/button_once").enabled(true));
         waitAndAssertFocused(justOnceButton);
 
-        mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN);
         UiObject alwaysButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(true).instance(1));
+                .resourceId("android:id/button_always").enabled(true));
         waitAndAssertFocused(alwaysButton);
     }
 
@@ -161,13 +175,13 @@ public final class ActivityResolverTest {
         // The two buttons should be disabled if the test activity is never opened by
         // ActivityResolver.
         UiObject justOnceButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(false).instance(0));
+                .resourceId("android:id/button_once").enabled(false));
         assertWithMessage("Failed to find the disabled justOnceButton")
                 .that(justOnceButton.exists())
                 .isTrue();
 
         UiObject alwaysButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(false).instance(1));
+                .resourceId("android:id/button_always").enabled(false));
         assertWithMessage("Failed to find the disabled alwaysButton")
                 .that(alwaysButton.exists())
                 .isTrue();
@@ -191,13 +205,13 @@ public final class ActivityResolverTest {
         // As a result, Android framework will focus on the first focusable & enabled view in app
         // window, which is the justOnceButton.
         UiObject justOnceButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(true).instance(0));
+                .resourceId("android:id/button_once").enabled(true));
         waitAndAssertFocused(justOnceButton);
 
         // Simulate rotary clockwise rotation.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
         UiObject alwaysButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(true).instance(1));
+                .resourceId("android:id/button_always").enabled(true));
         waitAndAssertFocused(alwaysButton);
 
         // Currently, the focus is on the Always button. Send four DPAD_UP events to move the focus
@@ -214,49 +228,65 @@ public final class ActivityResolverTest {
         // Simulate rotary click on the listItem.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER);
 
-        UiObject dismissButton =
-                mDevice.findObject(new UiSelector().resourceId(DISMISS_BUTTON_RESOURCE_ID));
-        waitAndAssertFocused(dismissButton);
+        // Verify that clicking the list item successfully closes the ActivityResolver.
+        assertWithMessage("ActivityResolver failed to close after clicking the list item")
+                .that(justOnceButton.waitUntilGone(WAIT_TIMEOUT_MS))
+                .isTrue();
     }
 
     @Test
     public void testClickListItem_twoItems() throws UiObjectNotFoundException, IOException {
         assumeTrue(!hasThreeListItems());
 
-        // Press TAB key to focus first list item
+        // Use TAB to skip the hidden TabWidget and anchor focus on the action buttons.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        mDevice.waitForIdle();
 
-        UiObject listItem = mDevice.findObject(new UiSelector()
-                .className(android.widget.LinearLayout.class).focused(true));
-        waitAndAssertFocused(listItem);
+        // Why two DPAD_UP presses are needed: Because the action buttons are enabled in
+        // twoItems mode, the initial TAB press bypasses the list and jumps straight to
+        // the "Just once" button. We use DPAD_UP twice to reverse back up the view
+        // hierarchy and properly place focus on the first list item so we can proceed
+        // with the test actions sequentially.
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_UP);
+        mDevice.waitForIdle();
+        mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_UP);
 
-        // Simulate rotary click on the listItem.
+        UiObject listItem1 = mDevice.findObject(new UiSelector()
+                .className(android.widget.LinearLayout.class).focusable(true).instance(0));
+        waitAndAssertFocused(listItem1);
+
+        // Bind a reference to an ActivityResolver-specific UI element
+        // to verify whether the dialogue successfully closes after the item click.
+        UiObject justOnceButton = mDevice.findObject(new UiSelector()
+                .resourceId("android:id/button_once").enabled(true));
+
+        // Simulate rotary click to select and launch the alternative item.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER);
 
-        UiObject dismissButton =
-                mDevice.findObject(new UiSelector().resourceId(DISMISS_BUTTON_RESOURCE_ID));
-        waitAndAssertFocused(dismissButton);
+        // Verify that clicking the list item successfully closes the ActivityResolver.
+        assertWithMessage("ActivityResolver failed to close after clicking the list item")
+                .that(justOnceButton.waitUntilGone(WAIT_TIMEOUT_MS))
+                .isTrue();
     }
 
     @Test
     public void testClickJustOnceButton_twoItems() throws UiObjectNotFoundException, IOException {
         assumeTrue(!hasThreeListItems());
 
-        // Press TAB key thrice to focus justOnceButton
-        mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
-        mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
+        // Use TAB to skip the hidden TabWidget and anchor focus on the action buttons.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_TAB);
 
         UiObject justOnceButton = mDevice.findObject(new UiSelector()
-                .className(android.widget.Button.class).focusable(true).enabled(true).instance(0));
+                .resourceId("android:id/button_once").enabled(true));
         waitAndAssertFocused(justOnceButton);
 
-        // Simulate rotary click on the justOnceButton.
+        // Simulate rotary click on the justOnceButton to confirm the intent.
         mDevice.pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER);
 
-        UiObject dismissButton =
-                mDevice.findObject(new UiSelector().resourceId(DISMISS_BUTTON_RESOURCE_ID));
-        waitAndAssertFocused(dismissButton);
+        // Verify that clicking the button successfully closes the ActivityResolver.
+        assertWithMessage("ActivityResolver failed to close after clicking the Just once button")
+                .that(justOnceButton.waitUntilGone(WAIT_TIMEOUT_MS))
+                .isTrue();
     }
 
     private boolean hasThreeListItems() {
@@ -264,6 +294,15 @@ public final class ActivityResolverTest {
         // and "Always" button will be enabled, and the list will only show two items.
         // Otherwise, the two buttons will be disabled and the list will show all three items.
         // So the test will be different depending on whether it is the first time to run or not.
+        //
+        // Wait for the ActivityResolver to actually render on screen before instantly querying.
+        UiObject listItem1 = mDevice.findObject(new UiSelector()
+                .className(android.widget.LinearLayout.class).focusable(true).instance(0));
+        boolean loaded = listItem1.waitForExists(WAIT_TIMEOUT_MS);
+        assertWithMessage("ActivityResolver failed to render on screen")
+                .that(loaded)
+                .isTrue();
+
         UiObject listItem3 = mDevice.findObject(new UiSelector()
                 .className(android.widget.LinearLayout.class).focusable(true).instance(2));
         return listItem3.exists();
