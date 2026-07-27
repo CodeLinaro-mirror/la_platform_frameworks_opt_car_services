@@ -674,6 +674,57 @@ public class CarDisplayCompatScaleProviderTest {
         assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isFalse();
     }
 
+    private void setupMockPackage(String packageName) throws NameNotFoundException {
+        ActivityInfo[] activities = new ActivityInfo[1];
+        activities[0] = new ActivityInfo();
+        mPackageInfo.activities = activities;
+        when(mInterface.getPackageInfoAsUser(eq(packageName), any(PackageInfoFlags.class),
+                any(int.class))).thenReturn(mPackageInfo);
+        when(mPackageManager.getApplicationInfoAsUser(eq(packageName),
+                any(ApplicationInfoFlags.class), any(UserHandle.class)))
+                .thenReturn(mApplicationInfo);
+        when(mPackageManager.checkSignatures(eq(PLATFORM_PACKAGE_NAME), eq(packageName)))
+                .thenReturn(SIGNATURE_NO_MATCH);
+    }
+
+    @Test
+    public void packageRemoved_isReplacing_doesNotUpdateConfig() throws NameNotFoundException {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        setupMockPackage("package1");
+
+        // Call requiresDisplayCompat to cache the value
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+
+        // Set a scale factor to verify it's not removed
+        impl.setDensityScaleFactor("package1", CURRENT_USER, DEFAULT_DISPLAY, 0.8f);
+
+        // Mock package manager to return null, simulating package removal
+        when(mInterface.getPackageInfoAsUser(eq("package1"), any(PackageInfoFlags.class),
+                any(int.class))).thenReturn(null);
+        when(mPackageManager.getApplicationInfoAsUser(eq("package1"),
+                any(ApplicationInfoFlags.class), any(UserHandle.class)))
+                .thenReturn(null);
+
+        Intent i = new Intent(Intent.ACTION_PACKAGE_REMOVED);
+        i.setData(Uri.fromParts(DATA_SCHEME_PACKAGE, "package1", null));
+        i.putExtra(Intent.EXTRA_UID, UserHandle.getUid(CURRENT_USER, 12345));
+        // Set EXTRA_REPLACING to true to simulate an app update
+        i.putExtra(Intent.EXTRA_REPLACING, true);
+
+        clearInvocations(mInterface);
+        impl.mPackageChangeReceiver.onReceive(mContext, i);
+
+        // Verify that the cached value is still present
+        assertThat(impl.requiresDisplayCompat("package1", CURRENT_USER)).isTrue();
+        // Verify that the scale factor is still present
+        assertThat(
+                impl.getDensityScaleFactor("package1", CURRENT_USER, DEFAULT_DISPLAY))
+                .isEqualTo(0.8f);
+        // Verify that settings were not updated
+        verify(mInterface, never()).putStringForUser(any(ContentResolver.class), anyString(),
+                anyString(), anyInt());
+    }
+
     @Test
     public void packageAdded_userNull_doesNotUpdateConfig() throws NameNotFoundException {
         CarDisplayCompatScaleProvider impl = createScaleProvider();
