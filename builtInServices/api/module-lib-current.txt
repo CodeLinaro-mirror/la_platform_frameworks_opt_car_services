@@ -35,7 +35,7 @@ package com.android.internal.car {
     method public void setDisplayAllowlistForUser(int, int[]);
     method public void setLaunchBehaviorForRootTask(android.os.IBinder, int);
     method public void setPassengerDisplays(int[]);
-    method public void setPersistentActivitiesOnRootTask(@NonNull java.util.List<android.content.ComponentName>, android.os.IBinder);
+    method public void setPersistentActivitiesOnRootTask(@NonNull java.util.List<android.content.ComponentName>, android.os.IBinder, int);
     method public int setPersistentActivity(android.content.ComponentName, int, int);
     method public void setProcessGroup(int, int);
     method public void setProcessProfile(int, int, @NonNull String);

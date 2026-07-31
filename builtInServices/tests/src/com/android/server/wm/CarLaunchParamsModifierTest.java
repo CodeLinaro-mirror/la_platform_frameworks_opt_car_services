@@ -113,6 +113,9 @@ public class CarLaunchParamsModifierTest {
     private static final int OVERLAY_DISPLAY_ID_3 = 3;
     private static final int FEATURE_MAP_ID = 1111;
 
+    private static final int TEST_USER_ID = 10001;
+    private static final int TEST_USER_ID_2 = 10002;
+
     private MockitoSession mMockingSession;
 
     private CarLaunchParamsModifier mModifier;
@@ -1217,8 +1220,10 @@ public class CarLaunchParamsModifierTest {
                 ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity"),
                 ComponentName.unflattenFromString("com.example.app2/com.example.app2.MainActivity")
         );
-        mModifier.setPersistentActivityOnRootTask(activities, mSourceRootTaskToken);
+        mModifier.setPersistentActivityOnRootTask(
+                activities, mSourceRootTaskToken, TEST_USER_ID);
 
+        mTask.mUserId = TEST_USER_ID;
         mActivityRecordActivity = buildActivityRecord("com.example.app3",
                 "com.example.app3.MainActivity");
 
@@ -1236,10 +1241,12 @@ public class CarLaunchParamsModifierTest {
                 new ComponentName("com.example.app", "com.example.app.MainActivity"),
                 new ComponentName("com.example.app2", "com.example.app2.MainActivity")
         );
-        mModifier.setPersistentActivityOnRootTask(activities, mSourceRootTaskToken);
+        mModifier.setPersistentActivityOnRootTask(
+                activities, mSourceRootTaskToken, TEST_USER_ID);
 
+        mTask.mUserId = TEST_USER_ID;
         Task mockRootTask = mockTask(mSourceRootTaskToken,
-                DEFAULT_DISPLAY, UserHandle.USER_SYSTEM);
+                DEFAULT_DISPLAY, TEST_USER_ID);
         when(mockRootTask.getTask()).thenReturn(mSourceRootTask);
 
         mActivityRecordActivity = buildActivityRecord(activities.get(0));
@@ -1258,8 +1265,10 @@ public class CarLaunchParamsModifierTest {
         List<ComponentName> activities = List.of(
                 ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity")
         );
-        mModifier.setPersistentActivityOnRootTask(activities, mSourceRootTaskToken);
+        mModifier.setPersistentActivityOnRootTask(
+                activities, mSourceRootTaskToken, TEST_USER_ID);
 
+        mTask.mUserId = TEST_USER_ID;
         when(mActivityOptions.getLaunchDisplayId()).thenReturn(PASSENGER_DISPLAY_ID_10);
         when(mSourceRootTask.getTaskDisplayArea()).thenReturn(mDisplayArea0ForDriver);
 
@@ -1278,9 +1287,10 @@ public class CarLaunchParamsModifierTest {
         List<ComponentName> activities = List.of(
                 ComponentName.unflattenFromString("com.example.app/com.example.app.MainActivity")
         );
-        mModifier.setPersistentActivityOnRootTask(activities, mSourceRootTaskToken);
+        mModifier.setPersistentActivityOnRootTask(
+                activities, mSourceRootTaskToken, TEST_USER_ID);
 
-        mTask.mUserId = 100; // Passenger
+        mTask.mUserId = TEST_USER_ID_2; // Passenger
         when(mSourceRootTask.getTaskDisplayArea()).thenReturn(mDisplayArea0ForDriver);
 
         mActivityRecordActivity = buildActivityRecord(activities.get(0));
@@ -1310,15 +1320,19 @@ public class CarLaunchParamsModifierTest {
         mockRootTask2.mRemoteToken = rootTaskToken2;
         when(mockRootTask2.getTaskDisplayArea()).thenReturn(mDisplayArea0ForDriver);
         when(mockRootTask2.getDisplayId()).thenReturn(DEFAULT_DISPLAY);
-        when(mUserManagerInternal.getUserAssignedToDisplay(DEFAULT_DISPLAY)).thenReturn(UserHandle.USER_SYSTEM);
+        when(mUserManagerInternal.getUserAssignedToDisplay(DEFAULT_DISPLAY))
+                .thenReturn(TEST_USER_ID);
         when(mockRootTask2.getTask()).thenReturn(mockRootTask2);
 
+        mTask.mUserId = TEST_USER_ID;
         // First set the association for both
-        mModifier.setPersistentActivityOnRootTask(activities1, mSourceRootTaskToken);
-        mModifier.setPersistentActivityOnRootTask(activities2, rootTaskToken2);
+        mModifier.setPersistentActivityOnRootTask(
+                activities1, mSourceRootTaskToken, TEST_USER_ID);
+        mModifier.setPersistentActivityOnRootTask(
+                activities2, rootTaskToken2, TEST_USER_ID);
 
         // Now remove it for the first list by passing null token
-        mModifier.setPersistentActivityOnRootTask(activities1, null);
+        mModifier.setPersistentActivityOnRootTask(activities1, null, TEST_USER_ID);
 
         // Act 1: Calculate for first activity
         ActivityRecord activity1 = buildActivityRecord(activities1.get(0));
