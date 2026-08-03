@@ -360,9 +360,9 @@ public final class CarServiceHelperServiceUpdatableImpl
 
         @Override
         public void setPersistentActivitiesOnRootTask(@NonNull List<ComponentName> activities,
-                IBinder rootTaskToken) {
+                IBinder rootTaskToken, @UserIdInt int userId) {
             mCarServiceHelperInterface.setPersistentActivitiesOnRootTask(activities,
-                    rootTaskToken);
+                    rootTaskToken, userId);
         }
 
         @Override
