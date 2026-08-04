@@ -21,6 +21,7 @@ import static com.android.server.wm.ActivityStarter.Request;
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.UserIdInt;
 import android.app.ActivityOptions;
 import android.car.app.CarActivityManager;
 import android.car.builtin.os.UserManagerHelper;
@@ -32,6 +33,7 @@ import android.os.RemoteException;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.Log;
+import android.util.SparseArray;
 import android.view.Display;
 
 import com.android.car.internal.dep.Trace;
@@ -66,7 +68,8 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
             NAMESPACE_KEY + ".launch_redirect_on_container";
 
     @GuardedBy("mLock")
-    private final ArrayMap<ComponentName, IBinder> mActivityToRootTaskMap = new ArrayMap<>();
+    private final SparseArray<ArrayMap<ComponentName, IBinder>> mActivityToRootTaskMapForUser
+            = new SparseArray<>();
 
     @GuardedBy("mLock")
     private final Set<IBinder> mKnownRootTasks = new ArraySet<>();
@@ -240,24 +243,34 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
     }
 
     public void setPersistentActivityOnRootTask(
-            @NonNull List<ComponentName> activities, IBinder rootTaskToken) {
+            @NonNull List<ComponentName> activities, IBinder rootTaskToken, @UserIdInt int userId) {
         try {
             Trace.beginSection("CarLaunchParamsModifier-setPersistentActivityOnRootTask");
             synchronized (mLock) {
+                ArrayMap<ComponentName, IBinder> activityToRootTaskMap =
+                        mActivityToRootTaskMapForUser.get(userId);
                 if (rootTaskToken == null) {
+                    if (activityToRootTaskMap == null) {
+                        return;
+                    }
+
                     int activitiesNum = activities.size();
                     for (int i = 0; i < activitiesNum; i++) {
-                        mActivityToRootTaskMap.remove(activities.get(i));
+                        activityToRootTaskMap.remove(activities.get(i));
                     }
                     return;
                 }
 
+                if (activityToRootTaskMap == null) {
+                    activityToRootTaskMap = new ArrayMap<>();
+                    mActivityToRootTaskMapForUser.put(userId, activityToRootTaskMap);
+                }
                 int activitiesNum = activities.size();
                 for (int i = 0; i < activitiesNum; i++) {
-                    mActivityToRootTaskMap.put(activities.get(i), rootTaskToken);
+                    activityToRootTaskMap.put(activities.get(i), rootTaskToken);
                 }
                 if (!mKnownRootTasks.contains(rootTaskToken)) {
-                    removeRootTaskTokenOnDeath(rootTaskToken);
+                    removeRootTaskTokenOnDeath(rootTaskToken, userId);
                     mKnownRootTasks.add(rootTaskToken);
                 }
             }
@@ -266,19 +279,23 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
         }
     }
 
-    private void removeRootTaskTokenOnDeath(IBinder rootTaskToken) {
+    private void removeRootTaskTokenOnDeath(IBinder rootTaskToken, int userId) {
         try {
-            rootTaskToken.linkToDeath(() -> removeRootTaskToken(rootTaskToken), /* flags= */ 0);
+            rootTaskToken.linkToDeath(() -> removeRootTaskToken(rootTaskToken, userId),
+                    /* flags= */ 0);
         } catch (RemoteException e) {
             throw new RuntimeException(e);
         }
     }
 
-    private void removeRootTaskToken(IBinder rootTaskToken) {
+    private void removeRootTaskToken(IBinder rootTaskToken, int userId) {
         synchronized (mLock) {
             mKnownRootTasks.remove(rootTaskToken);
+            ArrayMap<ComponentName, IBinder> activityToRootTaskMap =
+                    mActivityToRootTaskMapForUser.get(userId);
+
             Iterator<Map.Entry<ComponentName, IBinder>> iterator =
-                    mActivityToRootTaskMap.entrySet().iterator();
+                    activityToRootTaskMap.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<ComponentName, IBinder> entry = iterator.next();
                 if (entry.getValue().equals(rootTaskToken)) {
@@ -295,7 +312,10 @@ public class CarLaunchHandlerTaskRouting implements CarLaunchHandler {
             return null;
         }
 
-        IBinder rootTaskToken = mActivityToRootTaskMap.get(activityName);
+        ArrayMap<ComponentName, IBinder> activityToRootTaskMap =
+                mActivityToRootTaskMapForUser.get(userId);
+        IBinder rootTaskToken = activityToRootTaskMap == null ? null
+                : activityToRootTaskMap.get(activityName);
         if (rootTaskToken == null) {
             return null;
         }

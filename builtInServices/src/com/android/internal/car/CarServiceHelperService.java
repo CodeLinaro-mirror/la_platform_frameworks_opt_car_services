@@ -792,8 +792,8 @@ public class CarServiceHelperService extends SystemService
     @Override
     public void setPersistentActivitiesOnRootTask(
             @NonNull List<ComponentName> activities,
-            IBinder rootTaskToken) {
-        mCarLaunchParamsModifier.setPersistentActivityOnRootTask(activities, rootTaskToken);
+            IBinder rootTaskToken, @UserIdInt int userId) {
+        mCarLaunchParamsModifier.setPersistentActivityOnRootTask(activities, rootTaskToken, userId);
     }
 
     @Override

@@ -146,7 +146,8 @@ public interface CarServiceHelperInterface {
 
     public void setPersistentActivitiesOnRootTask(
             @NonNull List<ComponentName> activities,
-            IBinder rootTaskToken);
+            IBinder rootTaskToken,
+            @UserIdInt int userId);
 
     public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int behavior);
 }

@@ -294,9 +294,9 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
     }
 
     public void setPersistentActivityOnRootTask(
-            @NonNull List<ComponentName> activities, IBinder rootTaskToken) {
+            @NonNull List<ComponentName> activities, IBinder rootTaskToken, @UserIdInt int userId) {
         if (mTaskRoutingHandler != null) {
-            mTaskRoutingHandler.setPersistentActivityOnRootTask(activities, rootTaskToken);
+            mTaskRoutingHandler.setPersistentActivityOnRootTask(activities, rootTaskToken, userId);
         }
     }
 
