@@ -17,9 +17,14 @@
 package com.android.server.wm;
 
 import android.annotation.Hide;
+import android.annotation.NonNull;
 import android.annotation.UserIdInt;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.Pair;
 import android.util.SparseIntArray;
@@ -43,6 +48,7 @@ public final class CarUserDisplayTopology {
     private static final int USER_NULL = -10000;
 
     private final Object mLock = new Object();
+    private final DisplayManager mDisplayManager;
     private ActivityTaskManagerService mAtm;
 
     @GuardedBy("mLock")
@@ -57,11 +63,37 @@ public final class CarUserDisplayTopology {
     @GuardedBy("mLock")
     private final SparseIntArray mDefaultDisplayForProfileUser = new SparseIntArray();
 
-    public void init(ActivityTaskManagerService atm) {
-        mAtm = atm;
+    private final DisplayManager.DisplayListener mDisplayListener =
+            new DisplayManager.DisplayListener() {
+                @Override
+                public void onDisplayAdded(int displayId) {
+                }
+
+                @Override
+                public void onDisplayRemoved(int displayId) {
+                    updateProfileUserConfigForDisplayRemoval(displayId);
+                }
+
+                @Override
+                public void onDisplayChanged(int displayId) {
+                }
+            };
+
+    public CarUserDisplayTopology(@NonNull Context context) {
+        mDisplayManager = context.getSystemService(DisplayManager.class);
     }
 
-    public void updateProfileUserConfigForDisplayRemoval(int displayId) {
+    /**
+     * Initializes internal states and listeners. This should be called only after ATMS and
+     * DisplayManagerService are ready.
+     */
+    public void init(ActivityTaskManagerService atm) {
+        mAtm = atm;
+        mDisplayManager.registerDisplayListener(mDisplayListener,
+                new Handler(Looper.getMainLooper()));
+    }
+
+    private void updateProfileUserConfigForDisplayRemoval(int displayId) {
         synchronized (mLock) {
             mPassengerDisplays.remove(Integer.valueOf(displayId));
             updateProfileUserConfigForDisplayRemovalLocked(displayId);

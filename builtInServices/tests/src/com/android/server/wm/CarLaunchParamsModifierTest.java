@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.testng.Assert.assertThrows;
 
 import android.annotation.UserIdInt;
@@ -53,8 +54,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.os.IBinder;
@@ -83,18 +82,18 @@ import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
 /**
  * Tests for {@link CarLaunchParamsModifier}
  * Build/Install/Run:
- *  atest FrameworkOptCarServicesUpdatableTest:CarLaunchParamsModifierTest
+ *  atest FrameworkOptCarServicesTest:CarLaunchParamsModifierTest
  */
 @RunWith(AndroidJUnit4.class)
 public class CarLaunchParamsModifierTest {
@@ -120,6 +119,7 @@ public class CarLaunchParamsModifierTest {
 
     private MockitoSession mMockingSession;
 
+    private CarUserDisplayTopology mDisplayTopology;
     private CarLaunchParamsModifier mModifier;
 
     private Context mContext;
@@ -313,11 +313,15 @@ public class CarLaunchParamsModifierTest {
         when(mRoleManager.getRoleHoldersAsUser(eq(RoleManager.ROLE_HOME), any(UserHandle.class)))
                 .thenReturn(List.of("fakeHome"));
 
-        mModifier = new CarLaunchParamsModifier(mContext);
+        mDisplayTopology = new CarUserDisplayTopology(mContext);
+        mDisplayTopology.init(mActivityTaskManagerService);
+        CarLaunchUtils launchUtils = new CarLaunchUtils(mContext);
+        launchUtils.init(mActivityTaskManagerService);
+        mModifier = new CarLaunchParamsModifier(mDisplayTopology, launchUtils);
         mTaskStackRepository = new CarServiceHelperTaskStackRepository();
 
         mModifier.setDependencies(mMockCarDisplayCompatScaleProvider, mTaskStackRepository);
-        mModifier.init();
+        mModifier.init(mActivityTaskManagerService);
 
         when(mActivityRecordSource.getTask()).thenReturn(mSourceTask);
         when(mSourceTask.getRootTask()).thenReturn(mSourceRootTask);
@@ -479,15 +483,15 @@ public class CarLaunchParamsModifierTest {
     @Test
     @SuppressWarnings("DirectInvocationOnMock")
     public void testPassengerChange_requiresDisplayCompat_needsSafeRegionBoundsTrue() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         int passengerUserId1 = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId1,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId1,
                 new int[]{mDisplay11ForPassenger.getDisplayId()});
 
         int passengerUserId2 = 101;
-        mModifier.setDisplayAllowListForUser(passengerUserId2,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId2,
                 new int[]{mDisplay11ForPassenger.getDisplayId()});
 
         Intent intent = getDisplayCompatRequiredActivity();
@@ -552,7 +556,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testAllowAllForDriverDuringBoot() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
 
         // USER_SYSTEM should be allowed always
@@ -562,27 +566,27 @@ public class CarLaunchParamsModifierTest {
     @Ignore("b/429003504") // TODO(b/429003504): update the test
     @Test
     public void testAllowAllForDriverAfterUserSwitching() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
 
         final int driver1 = 10;
-        mModifier.handleCurrentUserSwitching(driver1);
+        mDisplayTopology.handleCurrentUserSwitching(driver1);
         assertAllDisplaysAllowedForUser(driver1);
         assertAllDisplaysAllowedForUser(UserHandle.USER_SYSTEM);
 
         final int driver2 = 10;
-        mModifier.handleCurrentUserSwitching(driver2);
+        mDisplayTopology.handleCurrentUserSwitching(driver2);
         assertAllDisplaysAllowedForUser(driver2);
         assertAllDisplaysAllowedForUser(UserHandle.USER_SYSTEM);
     }
 
     @Test
     public void testPassengerAllowed() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{mDisplay10ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId, mDisplay10ForPassenger);
@@ -590,17 +594,17 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerChange() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         int passengerUserId1 = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId1,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId1,
                 new int[]{mDisplay11ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId1, mDisplay11ForPassenger);
 
         int passengerUserId2 = 101;
-        mModifier.setDisplayAllowListForUser(passengerUserId2,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId2,
                 new int[]{mDisplay11ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId2, mDisplay11ForPassenger);
@@ -610,11 +614,11 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerNotAllowed() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(
+        mDisplayTopology.setDisplayAllowListForUser(
                 passengerUserId, new int[]{mDisplay10ForPassenger.getDisplayId()});
 
         assertDisplayIsReassigned(passengerUserId, mDisplay0ForDriver, mDisplay10ForPassenger);
@@ -623,15 +627,15 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerNotAllowedAfterUserSwitch() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(
+        mDisplayTopology.setDisplayAllowListForUser(
                 passengerUserId, new int[]{mDisplay11ForPassenger.getDisplayId()});
         assertDisplayIsAllowed(passengerUserId, mDisplay11ForPassenger);
 
-        mModifier.handleCurrentUserSwitching(2);
+        mDisplayTopology.handleCurrentUserSwitching(2);
 
         assertDisplayIsReassigned(passengerUserId, mDisplay0ForDriver, mDisplay10ForPassenger);
         assertDisplayIsReassigned(passengerUserId, mDisplay11ForPassenger, mDisplay10ForPassenger);
@@ -639,15 +643,15 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerNotAllowedAfterAssigningCurrentUser() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(
+        mDisplayTopology.setDisplayAllowListForUser(
                 passengerUserId, new int[]{mDisplay11ForPassenger.getDisplayId()});
         assertDisplayIsAllowed(passengerUserId, mDisplay11ForPassenger);
 
-        mModifier.setDisplayAllowListForUser(
+        mDisplayTopology.setDisplayAllowListForUser(
                 UserHandle.USER_SYSTEM, new int[]{mDisplay11ForPassenger.getDisplayId()});
 
         assertDisplayIsReassigned(passengerUserId, mDisplay0ForDriver, mDisplay10ForPassenger);
@@ -656,20 +660,23 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerDisplayRemoved() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int passengerUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(DEFAULT_DISPLAY))
                 .thenReturn(passengerUserId);
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{mDisplay10ForPassenger.getDisplayId(),
                         mDisplay11ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId, mDisplay10ForPassenger);
         assertDisplayIsAllowed(passengerUserId, mDisplay11ForPassenger);
 
-        mModifier.mDisplayListener.onDisplayRemoved(mDisplay11ForPassenger.getDisplayId());
+        final ArgumentCaptor<DisplayManager.DisplayListener> displayListenerCaptor =
+                ArgumentCaptor.forClass(DisplayManager.DisplayListener.class);
+        verify(mDisplayManager).registerDisplayListener(displayListenerCaptor.capture(), any());
+        displayListenerCaptor.getValue().onDisplayRemoved(mDisplay11ForPassenger.getDisplayId());
 
         assertDisplayIsAllowed(passengerUserId, mDisplay10ForPassenger);
         assertDisplayIsReassigned(passengerUserId, mDisplay11ForPassenger, mDisplay10ForPassenger);
@@ -677,18 +684,18 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testPassengerDisplayRemovedFromSetPassengerDisplays() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{mDisplay10ForPassenger.getDisplayId(),
                         mDisplay11ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId, mDisplay10ForPassenger);
         assertDisplayIsAllowed(passengerUserId, mDisplay11ForPassenger);
 
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId()});
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId()});
 
         assertDisplayIsAllowed(passengerUserId, mDisplay10ForPassenger);
         assertDisplayIsReassigned(passengerUserId, mDisplay11ForPassenger, mDisplay10ForPassenger);
@@ -696,11 +703,11 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testIgnorePrivateDisplay() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{mDisplay10ForPassenger.getDisplayId(),
                         mDisplay10ForPassenger.getDisplayId()});
 
@@ -710,13 +717,13 @@ public class CarLaunchParamsModifierTest {
     @Test
     @Ignore("b/429003504") // TODO(b/429003504): update the test
     public void testDriverPassengerSwap() {
-        mModifier.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay10ForPassenger.getDisplayId(),
                 mDisplay11ForPassenger.getDisplayId()});
 
         final int wasDriver = 10;
         final int wasPassenger = 11;
-        mModifier.handleCurrentUserSwitching(wasDriver);
-        mModifier.setDisplayAllowListForUser(wasPassenger,
+        mDisplayTopology.handleCurrentUserSwitching(wasDriver);
+        mDisplayTopology.setDisplayAllowListForUser(wasPassenger,
                 new int[]{mDisplay10ForPassenger.getDisplayId(),
                         mDisplay11ForPassenger.getDisplayId()});
 
@@ -729,8 +736,8 @@ public class CarLaunchParamsModifierTest {
 
         final int driver = wasPassenger;
         final int passenger = wasDriver;
-        mModifier.handleCurrentUserSwitching(driver);
-        mModifier.setDisplayAllowListForUser(passenger,
+        mDisplayTopology.handleCurrentUserSwitching(driver);
+        mDisplayTopology.setDisplayAllowListForUser(passenger,
                 new int[]{mDisplay10ForPassenger.getDisplayId(),
                         mDisplay11ForPassenger.getDisplayId()});
 
@@ -795,9 +802,9 @@ public class CarLaunchParamsModifierTest {
                 .thenReturn(processName);
         when(mActivityRecordActivity.getUid())
                 .thenReturn(processUid);
-        mModifier.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
-        mModifier.setDisplayAllowListForUser(userId,
+        mDisplayTopology.setDisplayAllowListForUser(userId,
                 new int[]{mDisplay10ForPassenger.getDisplayId()});
         WindowProcessController controller = mock(WindowProcessController.class);
         when(mActivityTaskManagerService.getProcessController(processName, processUid))
@@ -826,9 +833,9 @@ public class CarLaunchParamsModifierTest {
                 .thenReturn(launchedFromPid);
         when(mActivityRecordActivity.getLaunchedFromUid())
                 .thenReturn(launchedFromUid);
-        mModifier.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
-        mModifier.setDisplayAllowListForUser(userId,
+        mDisplayTopology.setDisplayAllowListForUser(userId,
                 new int[]{mDisplay10ForPassenger.getDisplayId()});
         WindowProcessController controller = mock(WindowProcessController.class);
         when(mActivityTaskManagerService.getProcessController(launchedFromPid, launchedFromUid))
@@ -850,9 +857,9 @@ public class CarLaunchParamsModifierTest {
         mActivityRecordActivity = mock(ActivityRecord.class);
         int userId = 108;
         ActivityStarter.Request request = fakeRequest();
-        mModifier.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
-        mModifier.setDisplayAllowListForUser(userId,
+        mDisplayTopology.setDisplayAllowListForUser(userId,
                 new int[]{mDisplay10ForPassenger.getDisplayId()});
         WindowProcessController controller = mock(WindowProcessController.class);
         when(mActivityTaskManagerService.getProcessController(request.realCallingPid,
@@ -875,7 +882,7 @@ public class CarLaunchParamsModifierTest {
     @Test
     public void testSourceDisplayIgnoredIfNotInAllowList() {
         ActivityStarter.Request request = fakeRequest();
-        mModifier.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
+        mDisplayTopology.setPassengerDisplays(new int[]{mDisplay11ForPassenger.getDisplayId(),
                 mDisplay10ForPassenger.getDisplayId()});
         WindowProcessController controller = mock(WindowProcessController.class);
         when(mActivityTaskManagerService.getProcessController(anyString(), anyInt()))
@@ -956,7 +963,7 @@ public class CarLaunchParamsModifierTest {
     @EnableFlags(Flags.FLAG_ALIGN_DISPLAY_AREA_RESOLUTION)
     public void testTaskDisplayArea_currentParamsHasDisplay_respectsOptions() {
         mTask.mUserId = 11;
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
                 .thenReturn(11);
@@ -982,9 +989,9 @@ public class CarLaunchParamsModifierTest {
         when(mActivityOptions.getLaunchWindowingMode()).thenReturn(6);
         when(mActivityRecordActivity.getLaunchedFromPid()).thenReturn(launchedFromPid);
         when(mActivityRecordActivity.getLaunchedFromUid()).thenReturn(launchedFromUid);
-        mModifier.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_11,
+        mDisplayTopology.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_11,
                 PASSENGER_DISPLAY_ID_10});
-        mModifier.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
+        mDisplayTopology.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
         WindowProcessController controller = mock(WindowProcessController.class);
         when(mActivityTaskManagerService.getProcessController(launchedFromPid, launchedFromUid))
                 .thenReturn(controller);
@@ -1003,8 +1010,8 @@ public class CarLaunchParamsModifierTest {
     @Test
     public void testWindowingMode_matchesTargetTda_resetsToUndefined() {
         int userId = 100;
-        mModifier.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
-        mModifier.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
+        mDisplayTopology.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
+        mDisplayTopology.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
         mTask.mUserId = userId;
 
         // Target TDA has FULLSCREEN mode
@@ -1029,8 +1036,8 @@ public class CarLaunchParamsModifierTest {
     @Test
     public void testWindowingMode_nonRootLeafTask_parentInMultiWindow_resetsToUndefined() {
         int userId = 100;
-        mModifier.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
-        mModifier.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
+        mDisplayTopology.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
+        mDisplayTopology.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
         mTask.mUserId = userId;
 
         // Task is a non-root leaf task
@@ -1064,7 +1071,7 @@ public class CarLaunchParamsModifierTest {
     public void testVisibleUserStartsButNoOccupantZoneIsAssigned() {
         // We have a Passenger display, but a visible user is started, but not an occupant zone is
         // assigned yet. This happens for Home when a visible user is started.
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
@@ -1077,7 +1084,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testVisibleUserUsesMainDisplayAsFallback_whenLaunchedOnRandomDisplay() {
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
@@ -1093,7 +1100,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testCallerDisplayButNoDisplayIsAssigned() {
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, OVERLAY_DISPLAY_ID_3});
         final int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(OVERLAY_DISPLAY_ID_3))
@@ -1106,7 +1113,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testVisibleUserUsesMainDisplayAsFallback_whenCallerDisplayIsRandomDisplay() {
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         final int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
@@ -1122,7 +1129,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testDisplayFromSourceButNoDisplayIsAssigned() {
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, OVERLAY_DISPLAY_ID_3});
         final int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(OVERLAY_DISPLAY_ID_3))
@@ -1135,7 +1142,7 @@ public class CarLaunchParamsModifierTest {
 
     @Test
     public void testVisibleUserUsesMainDisplayAsFallback_whenDisplayFromSourceIsRandomDisplay() {
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         final int visibleUserId = 100;
         when(mUserManagerInternal.getUserAssignedToDisplay(PASSENGER_DISPLAY_ID_11))
@@ -1418,43 +1425,6 @@ public class CarLaunchParamsModifierTest {
     }
 
     @Test
-    public void testCanRouteTheActivity_homeActivity_returnsFalse() {
-        ComponentName homeActivity = ComponentName.unflattenFromString(
-                "com.example.home/.HomeActivity");
-
-        // Mock RoleManager
-        when(mRoleManager.getRoleHoldersAsUser(eq(RoleManager.ROLE_HOME), any(UserHandle.class)))
-                .thenReturn(List.of("com.example.home"));
-
-        // Mock PackageManager
-        PackageManager mockPackageManager = mock(PackageManager.class);
-        when(mContext.getPackageManager()).thenReturn(mockPackageManager);
-
-        List<ResolveInfo> resolveInfos = new ArrayList<>();
-        ResolveInfo resolveInfo = new ResolveInfo();
-        resolveInfo.activityInfo = new ActivityInfo();
-        resolveInfo.activityInfo.packageName = "com.example.home";
-        resolveInfo.activityInfo.name = "com.example.home.HomeActivity";
-        resolveInfos.add(resolveInfo);
-
-        when(mockPackageManager.queryIntentActivitiesAsUser(
-                any(Intent.class), anyInt(), any(UserHandle.class)))
-                .thenReturn(resolveInfos);
-        try {
-            when(mockPackageManager.queryIntentActivitiesAsUser(
-                    any(Intent.class), any(PackageManager.ResolveInfoFlags.class),
-                    any(UserHandle.class)))
-                    .thenReturn(resolveInfos);
-        } catch (Throwable t) {
-            // Ignore if ResolveInfoFlags is not found or not applicable
-        }
-
-        boolean canRoute = mModifier.canRouteTheActivity(homeActivity);
-
-        assertThat(canRoute).isFalse();
-    }
-
-    @Test
     public void testDynamicRedirection_toDisplayArea_viaRedirectExtra() {
         when(mDisplay2Virtual.getUniqueId()).thenReturn("virtual:test");
         ActivityStarter.Request request = new ActivityStarter.Request();
@@ -1495,10 +1465,10 @@ public class CarLaunchParamsModifierTest {
     @Test
     public void testTaskRouting_displayChanged_preferredRootTaskIsDescendant_appliesRootTask() {
         mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{PASSENGER_DISPLAY_ID_10});
 
         mTask.mUserId = passengerUserId;
@@ -1523,10 +1493,10 @@ public class CarLaunchParamsModifierTest {
     @Test
     public void testTaskRouting_displayChanged_preferredRootTaskNotDescendant_ignoresRootTask() {
         mActivityRecordActivity = buildActivityRecord("testPackage", "testActivity");
-        mModifier.setPassengerDisplays(
+        mDisplayTopology.setPassengerDisplays(
                 new int[]{PASSENGER_DISPLAY_ID_10, PASSENGER_DISPLAY_ID_11});
         int passengerUserId = 100;
-        mModifier.setDisplayAllowListForUser(passengerUserId,
+        mDisplayTopology.setDisplayAllowListForUser(passengerUserId,
                 new int[]{PASSENGER_DISPLAY_ID_10});
 
         mTask.mUserId = passengerUserId;
