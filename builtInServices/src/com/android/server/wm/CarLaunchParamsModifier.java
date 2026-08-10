@@ -16,6 +16,8 @@
 
 package com.android.server.wm;
 
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.PHASE_DISPLAY;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_SKIP;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_DONE;
@@ -259,9 +261,28 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
                 && outParams.mNeedsSafeRegionBounds;
 
         if (displayAreaChanged && (!respectPhaseFlag || phase != PHASE_DISPLAY) && options != null
-                && options.getLaunchWindowingMode()
-                        != android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED) {
-            outParams.mWindowingMode = options.getLaunchWindowingMode();
+                && options.getLaunchWindowingMode() != WINDOWING_MODE_UNDEFINED) {
+            // displayAreaChanged is always true for a launch on passenger display. In order to set
+            // the windowing mode correctly, we need to evaluate the requested launch mode against
+            // the target display area's windowing mode and override it if necessary to avoid
+            // incompatible layouts.
+            int launchMode = options.getLaunchWindowingMode();
+
+            final boolean isNonRootLeafTask = task != null && !task.isRootTask();
+            if (launchMode == WINDOWING_MODE_FULLSCREEN
+                    && isNonRootLeafTask
+                    && task.getRootTask() != null
+                    && task.getRootTask().inMultiWindowMode()) {
+                launchMode = WINDOWING_MODE_UNDEFINED;
+            }
+
+            TaskDisplayArea targetTda = outParams.mPreferredTaskDisplayArea;
+            if (targetTda != null && launchMode == targetTda.getWindowingMode()
+                    && !shouldUpdateExistingTaskWindowingMode(task, launchMode)) {
+                outParams.mWindowingMode = WINDOWING_MODE_UNDEFINED;
+            } else {
+                outParams.mWindowingMode = launchMode;
+            }
         }
 
         final int result;
@@ -314,5 +335,18 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
     public boolean canRouteTheActivity(ComponentName componentName) {
         int userId = mDisplayTopology.getUserForDisplay(Display.DEFAULT_DISPLAY);
         return mLaunchUtils.canRouteTheActivity(componentName, userId);
+    }
+
+    /**
+     * Checks if the windowing mode of an existing task should be updated.
+     *
+     * @param task the task to check
+     * @param launchMode the requested launch windowing mode
+     * @return {@code true} if the windowing mode should be updated, {@code false} otherwise
+     */
+    private boolean shouldUpdateExistingTaskWindowingMode(Task task, int launchMode) {
+        return task != null
+                && task.getRequestedOverrideWindowingMode() != WINDOWING_MODE_UNDEFINED
+                && launchMode != task.getRequestedOverrideWindowingMode();
     }
 }
