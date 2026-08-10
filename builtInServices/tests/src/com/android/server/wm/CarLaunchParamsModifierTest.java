@@ -16,6 +16,8 @@
 
 package com.android.server.wm;
 
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.FLAG_PRIVATE;
 import static android.view.Display.FLAG_TRUSTED;
@@ -993,6 +995,66 @@ public class CarLaunchParamsModifierTest {
                 .isEqualTo(TaskLaunchParamsModifier.RESULT_DONE);
         assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea10ForPassenger);
         assertThat(mOutParams.mWindowingMode).isEqualTo(6);
+    }
+
+    @Test
+    public void testWindowingMode_matchesTargetTda_resetsToUndefined() {
+        int userId = 100;
+        mModifier.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
+        mModifier.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
+        mTask.mUserId = userId;
+
+        // Target TDA has FULLSCREEN mode
+        spyOn(mDisplayArea10ForPassenger);
+        doReturn(WINDOWING_MODE_FULLSCREEN).when(mDisplayArea10ForPassenger).getWindowingMode();
+
+        // Options request FULLSCREEN mode
+        when(mActivityOptions.getLaunchWindowingMode()).thenReturn(WINDOWING_MODE_FULLSCREEN);
+
+        // Current display is different to trigger displayAreaChanged
+        mCurrentParams.mPreferredTaskDisplayArea = mDisplayArea0ForDriver;
+
+        mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null,
+                PHASE_BOUNDS, mCurrentParams, mOutParams);
+
+        // Windowing mode should be reset to UNDEFINED because it matches target TDA
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea10ForPassenger);
+        assertThat(mOutParams.mWindowingMode).isEqualTo(WINDOWING_MODE_UNDEFINED);
+    }
+
+    @Test
+    public void testWindowingMode_nonRootLeafTask_parentInMultiWindow_resetsToUndefined() {
+        int userId = 100;
+        mModifier.setPassengerDisplays(new int[]{PASSENGER_DISPLAY_ID_10});
+        mModifier.setDisplayAllowListForUser(userId, new int[]{PASSENGER_DISPLAY_ID_10});
+        mTask.mUserId = userId;
+
+        // Task is a non-root leaf task
+        when(mTask.isRootTask()).thenReturn(false);
+        Task rootTask = mock(Task.class);
+        when(mTask.getRootTask()).thenReturn(rootTask);
+        // Parent (root) task is in multi-window mode
+        when(rootTask.inMultiWindowMode()).thenReturn(true);
+
+        // Options request FULLSCREEN mode
+        when(mActivityOptions.getLaunchWindowingMode()).thenReturn(WINDOWING_MODE_FULLSCREEN);
+
+        // Target TDA has something else (e.g. UNDEFINED) to not trigger the other reset logic
+        spyOn(mDisplayArea10ForPassenger);
+        doReturn(WINDOWING_MODE_FULLSCREEN).when(mDisplayArea10ForPassenger).getWindowingMode();
+
+        // Current display is different to trigger displayAreaChanged
+        mCurrentParams.mPreferredTaskDisplayArea = mDisplayArea0ForDriver;
+
+        mModifier.onCalculate(mTask, mWindowLayout, mActivityRecordActivity,
+                mActivityRecordSource, mActivityOptions, /* request= */ null,
+                PHASE_BOUNDS, mCurrentParams, mOutParams);
+
+        // Windowing mode should be reset to UNDEFINED because it's a non-root leaf task
+        // with parent in multi-window mode
+        assertThat(mOutParams.mPreferredTaskDisplayArea).isEqualTo(mDisplayArea10ForPassenger);
+        assertThat(mOutParams.mWindowingMode).isEqualTo(WINDOWING_MODE_UNDEFINED);
     }
 
     @Test
