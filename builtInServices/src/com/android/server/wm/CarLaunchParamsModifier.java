@@ -18,6 +18,7 @@ package com.android.server.wm;
 
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
+
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.PHASE_DISPLAY;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_SKIP;
 import static com.android.server.wm.LaunchParamsController.LaunchParamsModifier.RESULT_DONE;
@@ -28,21 +29,14 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
 import android.app.ActivityOptions;
-import android.app.ActivityTaskManager;
 import android.car.builtin.util.Slogf;
 import android.content.ComponentName;
-import android.content.Context;
 import android.content.pm.ActivityInfo;
-import android.hardware.display.DisplayManager;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 import android.util.Log;
-import android.view.Display;
 
 import com.android.car.internal.dep.Trace;
 import com.android.car.internal.util.IndentingPrintWriter;
-import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.wm.LaunchParamsController.DefaultLaunchParamsModifier;
 import com.android.server.wm.LaunchParamsController.LaunchParams;
 import com.android.window.flags.Flags;
@@ -95,10 +89,6 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
     private static final boolean DBG = Log.isLoggable(TAG, Log.DEBUG);
     private static final int USER_NULL = -10000;
 
-    private final Context mContext;
-    private DisplayManager mDisplayManager;
-    private ActivityTaskManagerService mAtm;
-
     private final CarLaunchUserAndDisplayResolver mResolver;
     private final CarUserDisplayTopology mDisplayTopology;
     private final CarLaunchUtils mLaunchUtils;
@@ -107,10 +97,9 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
     private CarLaunchHandlerSafeRegionBounds mSafeRegionBoundsHandler;
     private final List<HandlerRegistration> mRegistrations = new ArrayList<>();
 
-    public CarLaunchParamsModifier(Context context) {
-        mContext = context;
-        mDisplayTopology = new CarUserDisplayTopology();
-        mLaunchUtils = new CarLaunchUtils(context);
+    public CarLaunchParamsModifier(CarUserDisplayTopology topology, CarLaunchUtils launchUtils) {
+        mDisplayTopology = topology;
+        mLaunchUtils = launchUtils;
         mResolver = new CarLaunchUserAndDisplayResolver(mDisplayTopology, mLaunchUtils);
         mDisplayRoutingHandler = new CarLaunchHandlerDisplayRouting(mLaunchUtils);
     }
@@ -138,16 +127,9 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
      * Initializes all internal stuffs. This should be called only after ATMS, DisplayManagerService
      * are ready.
      */
-    public void init() {
-        mAtm = (ActivityTaskManagerService) ActivityTaskManager.getService();
-        LaunchParamsController controller = mAtm.mTaskSupervisor.getLaunchParamsController();
+    public void init(ActivityTaskManagerService atm) {
+        final LaunchParamsController controller = atm.mTaskSupervisor.getLaunchParamsController();
         controller.registerModifier(this);
-        mDisplayTopology.init(mAtm);
-        mLaunchUtils.init(mAtm);
-
-        mDisplayManager = mContext.getSystemService(DisplayManager.class);
-        mDisplayManager.registerDisplayListener(mDisplayListener,
-                new Handler(Looper.getMainLooper()));
     }
 
     private void registerHandler(CarLaunchHandler handler, int executionOrder, int phaseMask) {
@@ -160,47 +142,6 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
             int executionOrder,
             int phaseMask
     ) {}
-
-    @VisibleForTesting
-    final DisplayManager.DisplayListener mDisplayListener =
-            new DisplayManager.DisplayListener() {
-                @Override
-                public void onDisplayAdded(int displayId) {
-                }
-
-                @Override
-                public void onDisplayRemoved(int displayId) {
-                    mDisplayTopology.updateProfileUserConfigForDisplayRemoval(displayId);
-                }
-
-                @Override
-                public void onDisplayChanged(int displayId) {
-                }
-            };
-
-    public void handleUserVisibilityChanged(int userId, boolean visible) {
-        mDisplayTopology.handleUserVisibilityChanged(userId, visible);
-    }
-
-    public void handleCurrentUserSwitching(@UserIdInt int newUserId) {
-        mDisplayTopology.handleCurrentUserSwitching(newUserId);
-    }
-
-    public void handleUserStarting(int startingUser) {
-        mDisplayTopology.handleUserStarting(startingUser);
-    }
-
-    public void handleUserStopped(@UserIdInt int stoppedUser) {
-        mDisplayTopology.handleUserStopped(stoppedUser);
-    }
-
-    public void setDisplayAllowListForUser(@UserIdInt int userId, int[] displayIds) {
-        mDisplayTopology.setDisplayAllowListForUser(userId, displayIds);
-    }
-
-    public void setPassengerDisplays(int[] displayIdsForPassenger) {
-        mDisplayTopology.setPassengerDisplays(displayIdsForPassenger);
-    }
 
     @Override
     @Result
@@ -296,14 +237,6 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
         return result;
     }
 
-    public CarUserDisplayTopology getDisplayTopology() {
-        return mDisplayTopology;
-    }
-
-    public CarLaunchUtils getLaunchUtils() {
-        return mLaunchUtils;
-    }
-
     public int setPersistentActivity(ComponentName activity, int displayId, int featureId) {
         return mDisplayRoutingHandler.setPersistentActivity(activity, displayId, featureId);
     }
@@ -329,12 +262,6 @@ public final class CarLaunchParamsModifier extends DefaultLaunchParamsModifier {
             mTaskRoutingHandler.dump(writer);
         }
         writer.decreaseIndent();
-    }
-
-    @VisibleForTesting
-    public boolean canRouteTheActivity(ComponentName componentName) {
-        int userId = mDisplayTopology.getUserForDisplay(Display.DEFAULT_DISPLAY);
-        return mLaunchUtils.canRouteTheActivity(componentName, userId);
     }
 
     /**

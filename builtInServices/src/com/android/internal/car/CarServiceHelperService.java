@@ -44,6 +44,7 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
 import android.app.ActivityManager;
+import android.app.ActivityTaskManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.admin.DevicePolicyManager.DevicePolicyOperation;
 import android.app.admin.DevicePolicyManager.OperationSafetyReason;
@@ -99,11 +100,13 @@ import com.android.server.pm.UserManagerInternal.UserVisibilityListener;
 import com.android.server.utils.Slogf;
 import com.android.server.utils.TimingsTraceAndSlog;
 import com.android.server.wm.ActivityTaskManagerInternal;
+import com.android.server.wm.ActivityTaskManagerService;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
 import com.android.server.wm.CarLaunchParamsModifier;
 import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
 import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarServiceHelperTaskStackRepository;
+import com.android.server.wm.CarUserDisplayTopology;
 import com.android.server.wm.MediaTemplateActivityInterceptorForSuspension;
 import com.android.server.wm.WindowManagerInternal;
 import com.android.server.wm.WindowProcessController;
@@ -203,6 +206,8 @@ public class CarServiceHelperService extends SystemService
     @GuardedBy("mLock")
     private boolean mSystemBootCompleted;
 
+    private final CarUserDisplayTopology mDisplayTopology;
+    private final CarLaunchUtils mLaunchUtils;
     private final CarLaunchParamsModifier mCarLaunchParamsModifier;
     private final CarActivityInterceptor mCarActivityInterceptor;
     private final CarDisplayCompatScaleProvider mCarDisplayCompatScaleProvider;
@@ -236,12 +241,21 @@ public class CarServiceHelperService extends SystemService
     private long mFirstUnlockedUserDuration;
 
     public CarServiceHelperService(Context context) {
+        this(context, new CarUserDisplayTopology(context), new CarLaunchUtils(context));
+    }
+
+    // TODO(b/387193964): Migrate to flexible constructor bodies and remove this constructor
+    // once Java 25 becomes the default.
+    private CarServiceHelperService(Context context, CarUserDisplayTopology displayTopology,
+            CarLaunchUtils launchUtils) {
         this(context,
-                new CarLaunchParamsModifier(context),
+                displayTopology,
+                launchUtils,
+                new CarLaunchParamsModifier(displayTopology, launchUtils),
                 new CarWatchdogDaemonHelper(TAG),
                 /* carServiceHelperServiceUpdatable= */ null,
                 /* carDevicePolicySafetyChecker= */ null,
-                new CarActivityInterceptor(new CarLaunchUtils(context)),
+                new CarActivityInterceptor(launchUtils),
                 new CarDisplayCompatScaleProvider(context),
                 DEFAULT_PROC_ROOT_DIR
         );
@@ -250,6 +264,8 @@ public class CarServiceHelperService extends SystemService
     @VisibleForTesting
     CarServiceHelperService(
             Context context,
+            CarUserDisplayTopology displayTopology,
+            CarLaunchUtils launchUtils,
             CarLaunchParamsModifier carLaunchParamsModifier,
             CarWatchdogDaemonHelper carWatchdogDaemonHelper,
             @Nullable CarServiceHelperServiceUpdatable carServiceHelperServiceUpdatable,
@@ -260,6 +276,8 @@ public class CarServiceHelperService extends SystemService
         super(context);
 
         mContext = context;
+        mDisplayTopology = displayTopology;
+        mLaunchUtils = launchUtils;
         mHandlerThread.start();
         mHandler = new Handler(mHandlerThread.getLooper());
         mCarLaunchParamsModifier = carLaunchParamsModifier;
@@ -293,7 +311,7 @@ public class CarServiceHelperService extends SystemService
         mCarLaunchParamsModifier.setDependencies(mCarDisplayCompatScaleProvider,
                 mTaskStackRepository);
 
-        mCarActivityInterceptor.init(mCarLaunchParamsModifier.getLaunchUtils());
+        mCarActivityInterceptor.init(mLaunchUtils);
         mCarActivityInterceptor.registerInterceptor(0,
                 new MediaTemplateActivityInterceptorForSuspension());
         mCarActivityInterceptor.registerInterceptor(1, mCarDisplayCompatScaleProvider);
@@ -329,7 +347,7 @@ public class CarServiceHelperService extends SystemService
                             : USER_LIFECYCLE_EVENT_TYPE_INVISIBLE;
                     mCarServiceHelperServiceUpdatable.sendUserLifecycleEvent(eventType,
                             /* userFrom= */ null, UserHandle.of(userId));
-                    mCarLaunchParamsModifier.handleUserVisibilityChanged(userId, visible);
+                    mDisplayTopology.handleUserVisibilityChanged(userId, visible);
                 }
             });
         } else {
@@ -390,9 +408,13 @@ public class CarServiceHelperService extends SystemService
         // call into launch params modifier via car service. So initialize car launch params
         // modifier as early as possible.
         // Since Car service helper service is started after PHASE_ACTIVITY_MANAGER_READY (meaning
-        // that all system services are ready by then), its safe to initialize
+        // that all system services are ready by then), it's safe to initialize
         // CarLaunchParamsModifier here.
-        mCarLaunchParamsModifier.init();
+        ActivityTaskManagerService atm =
+                (ActivityTaskManagerService) ActivityTaskManager.getService();
+        mLaunchUtils.init(atm);
+        mDisplayTopology.init(atm);
+        mCarLaunchParamsModifier.init(atm);
     }
 
     private final WindowManagerInternal.WindowFocusChangeListener mWindowFocusChangeListener =
@@ -490,7 +512,7 @@ public class CarServiceHelperService extends SystemService
         mCarServiceHelperServiceUpdatable.sendUserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_STARTING,
                 /* userFrom= */ null, user.getUserHandle());
         int userId = user.getUserIdentifier();
-        mCarLaunchParamsModifier.handleUserStarting(userId);
+        mDisplayTopology.handleUserStarting(userId);
     }
 
     @Override
@@ -501,7 +523,7 @@ public class CarServiceHelperService extends SystemService
         mCarServiceHelperServiceUpdatable.sendUserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_STOPPING,
                 /* userFrom= */ null, user.getUserHandle());
         int userId = user.getUserIdentifier();
-        mCarLaunchParamsModifier.handleUserStopped(userId);
+        mDisplayTopology.handleUserStopped(userId);
     }
 
     @Override
@@ -524,7 +546,7 @@ public class CarServiceHelperService extends SystemService
                 USER_LIFECYCLE_EVENT_TYPE_SWITCHING, from.getUserHandle(),
                 to.getUserHandle());
         int userId = to.getUserIdentifier();
-        mCarLaunchParamsModifier.handleCurrentUserSwitching(userId);
+        mDisplayTopology.handleCurrentUserSwitching(userId);
         mCarDisplayCompatScaleProvider.handleCurrentUserSwitching(to.getUserHandle());
     }
 
@@ -775,12 +797,12 @@ public class CarServiceHelperService extends SystemService
 
     @Override
     public void setDisplayAllowlistForUser(int userId, int[] displayIds) {
-        mCarLaunchParamsModifier.setDisplayAllowListForUser(userId, displayIds);
+        mDisplayTopology.setDisplayAllowListForUser(userId, displayIds);
     }
 
     @Override
     public void setPassengerDisplays(int[] displayIdsForPassenger) {
-        mCarLaunchParamsModifier.setPassengerDisplays(displayIdsForPassenger);
+        mDisplayTopology.setPassengerDisplays(displayIdsForPassenger);
     }
 
     @Override
