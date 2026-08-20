@@ -192,7 +192,7 @@ public class CarServiceHelperService extends SystemService
     private static final String DEFAULT_PROC_ROOT_DIR = "/proc";
 
     private static final boolean sVisibleBackgroundUsersEnabled =
-            UserManager.isVisibleBackgroundUsersEnabled();
+            UserManager.isVisibleBackgroundFullUsersEnabled();
 
     private static final Pattern sProcPidStatPattern = Pattern.compile(PROC_PID_STAT_PATTERN);
 
