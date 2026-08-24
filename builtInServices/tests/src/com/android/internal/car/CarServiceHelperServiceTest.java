@@ -54,6 +54,8 @@ import android.os.IBinder;
 import android.os.ServiceDebugInfo;
 import android.os.ServiceManager;
 import android.os.UserHandle;
+import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.Slog;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -70,14 +72,17 @@ import com.android.server.pm.UserManagerInternal;
 import com.android.server.wm.ActivityTaskManagerService;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
 import com.android.server.wm.CarLaunchParamsModifier;
+import com.android.server.wm.CarLaunchRulesManager;
 import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarUserDisplayTopology;
 import com.android.server.wm.WindowManagerInternal;
+import com.android.window.flags.Flags;
 
 import libcore.io.Streams;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -100,6 +105,10 @@ import java.util.concurrent.Future;
  */
 @RunWith(AndroidJUnit4.class)
 public class CarServiceHelperServiceTest extends AbstractExtendedMockitoTestCase {
+
+    @Rule
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
+
     private static final String TAG = CarServiceHelperServiceTest.class.getSimpleName();
     private static final String ROOT_DIR_NAME = "CarServiceHelperServiceTest";
     private static final String SAMPLE_AIDL_VHAL_INTERFACE_NAME =
@@ -110,7 +119,6 @@ public class CarServiceHelperServiceTest extends AbstractExtendedMockitoTestCase
             InstrumentationRegistry.getInstrumentation().getTargetContext();
     private final File mCacheRoot = new File(mContext.getCacheDir(), ROOT_DIR_NAME);
     private final AssetManager mAssetManager = mContext.getAssets();
-
 
     private CarServiceHelperService mHelper;
 
@@ -128,6 +136,8 @@ public class CarServiceHelperServiceTest extends AbstractExtendedMockitoTestCase
     private CarLaunchUtils mCarLaunchUtils;
     @Mock
     private CarLaunchParamsModifier mCarLaunchParamsModifier;
+    @Mock
+    private CarLaunchRulesManager mCarLaunchRulesManager;
     @Mock
     private CarWatchdogDaemonHelper mCarWatchdogDaemonHelper;
     @Mock
@@ -188,6 +198,7 @@ public class CarServiceHelperServiceTest extends AbstractExtendedMockitoTestCase
                 mCarUserDisplayTopology,
                 mCarLaunchUtils,
                 mCarLaunchParamsModifier,
+                mCarLaunchRulesManager,
                 mCarWatchdogDaemonHelper,
                 mCarServiceHelperServiceUpdatable,
                 mCarDevicePolicySafetyChecker,
@@ -724,6 +735,14 @@ public class CarServiceHelperServiceTest extends AbstractExtendedMockitoTestCase
         mHelper.onStart();
 
         verify(mCarLaunchParamsModifier).init(mActivityTaskManagerService);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_SHELL_CONTROLLED_LAUNCH_PARAMS)
+    public void testOnStart_flagEnabled_registersRules() {
+        mHelper.onStart();
+
+        verify(mCarLaunchRulesManager).registerDefaultRules(mActivityTaskManagerService);
     }
 
     private static CarWatchdogKillStatsReported constructCarWatchdogKillStatsReported(
