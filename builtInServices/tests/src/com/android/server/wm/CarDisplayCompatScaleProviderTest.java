@@ -945,6 +945,22 @@ public class CarDisplayCompatScaleProviderTest {
     }
 
     @Test
+    public void testOnInterceptActivityLaunch_nullCheckedOptions_defaultDisplayIdAddedToMap() {
+        CarDisplayCompatScaleProvider impl = createScaleProvider();
+        int appUid = 12345;
+        ActivityInfo activityInfo = new ActivityInfo();
+        activityInfo.applicationInfo = new ApplicationInfo();
+        activityInfo.applicationInfo.uid = appUid;
+        when(mInfo.getActivityInfo()).thenReturn(activityInfo);
+        when(mInfo.getCheckedOptions()).thenReturn(null);
+
+        impl.onInterceptActivityLaunch(mInfo);
+
+        assertThat(mPackageToDisplayIdMap.get(appUid, /* valueIfKeyNotFound= */ INVALID_DISPLAY))
+                .isEqualTo(DEFAULT_DISPLAY);
+    }
+
+    @Test
     public void getDensityScaleFactor_returnsSetValue() {
         CarDisplayCompatScaleProvider impl = createScaleProvider();
         String packageName = "com.test.package";

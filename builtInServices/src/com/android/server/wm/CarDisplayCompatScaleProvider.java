@@ -320,12 +320,14 @@ public class CarDisplayCompatScaleProvider implements CompatScaleProvider,
     @Override
     public ActivityInterceptorCallback.ActivityInterceptResult onInterceptActivityLaunch(
             @NonNull ActivityInterceptorCallback.ActivityInterceptorInfo info) {
-        if (info.getCheckedOptions() == null || info.getActivityInfo().applicationInfo == null) {
+        if (info.getActivityInfo() == null || info.getActivityInfo().applicationInfo == null) {
             return null;
         }
 
         int applicationUid = info.getActivityInfo().applicationInfo.uid;
-        int displayId = info.getCheckedOptions().getLaunchDisplayId();
+        int displayId = info.getCheckedOptions() != null
+                ? info.getCheckedOptions().getLaunchDisplayId()
+                : INVALID_DISPLAY;
 
         if (applicationUid == -1) {
             return null;
