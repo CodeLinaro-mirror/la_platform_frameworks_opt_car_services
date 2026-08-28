@@ -38,6 +38,7 @@ import static com.android.internal.util.FrameworkStatsLog.CAR_WATCHDOG_KILL_STAT
 import static com.android.internal.util.FrameworkStatsLog.CAR_WATCHDOG_KILL_STATS_REPORTED__SYSTEM_STATE__UNKNOWN_SYSTEM_STATE;
 import static com.android.internal.util.function.pooled.PooledLambda.obtainMessage;
 import static com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID;
+import static com.android.window.flags.Flags.shellControlledLaunchParams;
 
 import android.annotation.Hide;
 import android.annotation.NonNull;
@@ -104,6 +105,7 @@ import com.android.server.wm.ActivityTaskManagerService;
 import com.android.server.wm.CarDisplayCompatScaleProvider;
 import com.android.server.wm.CarLaunchParamsModifier;
 import com.android.server.wm.CarLaunchRedirectActivityInterceptor;
+import com.android.server.wm.CarLaunchRulesManager;
 import com.android.server.wm.CarLaunchUtils;
 import com.android.server.wm.CarServiceHelperTaskStackRepository;
 import com.android.server.wm.CarUserDisplayTopology;
@@ -209,6 +211,7 @@ public class CarServiceHelperService extends SystemService
     private final CarUserDisplayTopology mDisplayTopology;
     private final CarLaunchUtils mLaunchUtils;
     private final CarLaunchParamsModifier mCarLaunchParamsModifier;
+    private final CarLaunchRulesManager mCarLaunchRulesManager;
     private final CarActivityInterceptor mCarActivityInterceptor;
     private final CarDisplayCompatScaleProvider mCarDisplayCompatScaleProvider;
     private final CarServiceHelperTaskStackRepository mTaskStackRepository;
@@ -252,6 +255,7 @@ public class CarServiceHelperService extends SystemService
                 displayTopology,
                 launchUtils,
                 new CarLaunchParamsModifier(displayTopology, launchUtils),
+                shellControlledLaunchParams() ? new CarLaunchRulesManager(displayTopology) : null,
                 new CarWatchdogDaemonHelper(TAG),
                 /* carServiceHelperServiceUpdatable= */ null,
                 /* carDevicePolicySafetyChecker= */ null,
@@ -267,6 +271,7 @@ public class CarServiceHelperService extends SystemService
             CarUserDisplayTopology displayTopology,
             CarLaunchUtils launchUtils,
             CarLaunchParamsModifier carLaunchParamsModifier,
+            @Nullable CarLaunchRulesManager carLaunchRulesManager,
             CarWatchdogDaemonHelper carWatchdogDaemonHelper,
             @Nullable CarServiceHelperServiceUpdatable carServiceHelperServiceUpdatable,
             @Nullable CarDevicePolicySafetyChecker carDevicePolicySafetyChecker,
@@ -281,6 +286,7 @@ public class CarServiceHelperService extends SystemService
         mHandlerThread.start();
         mHandler = new Handler(mHandlerThread.getLooper());
         mCarLaunchParamsModifier = carLaunchParamsModifier;
+        mCarLaunchRulesManager = carLaunchRulesManager;
         mCarActivityInterceptor = carActivityInterceptor;
         mCarDisplayCompatScaleProvider = carDisplayCompatScaleProvider;
         mTaskStackRepository = new CarServiceHelperTaskStackRepository();
@@ -415,6 +421,9 @@ public class CarServiceHelperService extends SystemService
         mLaunchUtils.init(atm);
         mDisplayTopology.init(atm);
         mCarLaunchParamsModifier.init(atm);
+        if (shellControlledLaunchParams()) {
+            mCarLaunchRulesManager.registerDefaultRules(atm);
+        }
     }
 
     private final WindowManagerInternal.WindowFocusChangeListener mWindowFocusChangeListener =
