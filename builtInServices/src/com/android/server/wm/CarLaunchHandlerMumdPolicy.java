@@ -81,6 +81,13 @@ public class CarLaunchHandlerMumdPolicy implements CarLaunchHandler {
 
         int userForDisplay = mDisplayTopology.getUserForDisplay(display.getDisplayId());
         if (userForDisplay == context.launchUserId()) {
+            // If no original display area was specified and targetDisplayArea defaulted to
+            // DEFAULT_DISPLAY, explicitly set it on outParams. Returning without updating
+            // outParams would cause ActivityStarter/TaskLaunchParamsModifier to fall back to
+            // the top focused display, even if that display belongs to another user.
+            if (targetDisplayArea != context.resolvedOriginalDisplayArea()) {
+                outParams.mPreferredTaskDisplayArea = targetDisplayArea;
+            }
             return;
         }
 
